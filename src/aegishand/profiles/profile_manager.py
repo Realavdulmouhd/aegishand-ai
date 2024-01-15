@@ -11,6 +11,16 @@ class ProfileError(RuntimeError):
     """Raised when gesture profiles cannot be loaded or resolved safely."""
 
 
+# A gesture that the active mode does not map does nothing, with one exception:
+# the stop gestures keep their pause behaviour so the user can always halt
+# control, even in a mode the profile does not define.
+STOP_GESTURE_DEFAULTS: dict[str, str] = {
+    "fist": "pause_control",
+    "closed_fist": "pause_control",
+    "two_hand_lock": "emergency_pause",
+}
+
+
 @dataclass(frozen=True)
 class GestureProfile:
     name: str
@@ -69,32 +79,7 @@ class GestureProfile:
             if alias in actions:
                 return actions[alias]
 
-        fallback_actions = {
-            "index_point": "move_cursor",
-            "point": "move_cursor",
-            "pointing": "move_cursor",
-            "index_finger": "move_cursor",
-            "peace": "left_click",
-            "peace_sign": "left_click",
-            "two_fingers": "left_click",
-            "two_finger": "left_click",
-            "three_fingers": "right_click",
-            "three_finger": "right_click",
-            "pinch": "start_drag",
-            "pinch_start": "start_drag",
-            "drag": "start_drag",
-            "pinch_release": "end_drag",
-            "release_pinch": "end_drag",
-            "drag_release": "end_drag",
-            "open_palm": "scroll",
-            "palm": "scroll",
-            "five_fingers": "scroll",
-            "fist": "pause_control",
-            "closed_fist": "pause_control",
-            "stop": "pause_control",
-        }
-
-        return fallback_actions.get(selected_gesture, "no_action")
+        return STOP_GESTURE_DEFAULTS.get(selected_gesture, "no_action")
 
 
 class ProfileManager:

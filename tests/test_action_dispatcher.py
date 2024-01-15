@@ -233,3 +233,27 @@ def test_two_hand_zoom_in_controls_presentation() -> None:
 
     assert result.action_name == "presentation_zoom_in"
     assert system.calls == ["presentation_zoom_in"]
+
+def test_peace_in_drawing_mode_does_not_click_desktop() -> None:
+    dispatcher, mouse, _, _, mode_manager = make_dispatcher()
+    mode_manager.set_mode("drawing")
+
+    result = dispatcher.dispatch(
+        gesture=RecognizedGesture(GestureType.PEACE, confidence=0.90),
+        hand=make_hand(),
+    )
+
+    assert result.action_name == "none"
+    assert mouse.left_clicks == 0
+
+
+def test_pinch_in_drawing_mode_does_not_start_drag() -> None:
+    dispatcher, mouse, _, _, mode_manager = make_dispatcher()
+    mode_manager.set_mode("drawing")
+
+    dispatcher.dispatch(
+        gesture=RecognizedGesture(GestureType.PINCH, confidence=0.91),
+        hand=make_hand(),
+    )
+
+    assert mouse.drag_active is False

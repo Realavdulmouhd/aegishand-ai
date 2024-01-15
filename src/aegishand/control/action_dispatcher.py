@@ -7,7 +7,7 @@ from aegishand.control.mouse_controller import CursorPosition
 from aegishand.control.system_controller import SystemActionResult
 from aegishand.gestures.gesture_types import GestureType, RecognizedGesture
 from aegishand.modes.mode_manager import ModeManager
-from aegishand.profiles.profile_manager import ProfileManager
+from aegishand.profiles.profile_manager import STOP_GESTURE_DEFAULTS, ProfileManager
 from aegishand.safety.cooldown import CooldownManager
 from aegishand.safety.safety_manager import SafetyManager
 from aegishand.vision.landmark_utils import NormalizedLandmark, get_landmark
@@ -976,76 +976,7 @@ class ActionDispatcher:
             if action not in {None, "", "no_action"}:
                 return self._normalize_action(action)
 
-        fallback_maps = {
-            "mouse": {
-                "index_point": "move_cursor",
-                "peace": "left_click",
-                "three_fingers": "right_click",
-                "pinch": "drag",
-                "open_palm": "scroll",
-                "fist": "pause_control",
-                "two_hand_lock": "emergency_pause",
-            },
-            "scroll": {
-                "open_palm": "scroll",
-                "fist": "pause_control",
-                "two_hand_lock": "emergency_pause",
-            },
-            "media": {
-                "open_palm": "play_pause",
-                "peace": "next_track",
-                "three_fingers": "previous_track",
-                "pinch": "mute",
-                "fist": "pause_control",
-                "two_hand_lock": "emergency_pause",
-            },
-            "volume": {
-                "index_point": "volume_up",
-                "peace": "volume_down",
-                "pinch": "mute",
-                "three_fingers": "brightness_up",
-                "open_palm": "brightness_down",
-                "fist": "pause_control",
-                "two_hand_lock": "emergency_pause",
-            },
-            "presentation": {
-                "open_palm": "presentation_start",
-                "index_point": "presentation_next",
-                "peace": "presentation_previous",
-                "three_fingers": "presentation_blank",
-                "pinch": "presentation_unblank",
-                "fist": "pause_control",
-                "two_hand_zoom_in": "presentation_zoom_in",
-                "two_hand_zoom_out": "presentation_zoom_out",
-                "two_hand_lock": "emergency_pause",
-            },
-            "security": {
-                "open_palm": "security_resume",
-                "index_point": "security_pause",
-                "peace": "security_lock",
-                "three_fingers": "security_lock",
-                "pinch": "security_pause",
-                "fist": "security_pause",
-                "two_hand_lock": "security_pause",
-            },
-            "drawing": {
-                "index_point": "draw_air",
-                "open_palm": "clear_canvas",
-                "fist": "pause_control",
-                "two_hand_lock": "clear_canvas",
-            },
-            "developer_demo": {
-                "open_palm": "play_pause",
-                "index_point": "move_cursor",
-                "peace": "left_click",
-                "fist": "pause_control",
-                "two_hand_lock": "emergency_pause",
-            },
-        }
-
-        return self._normalize_action(
-            fallback_maps.get(active_mode, {}).get(gesture_label, "no_action")
-        )
+        return self._normalize_action(STOP_GESTURE_DEFAULTS.get(gesture_label, "no_action"))
 
     def _active_mode(self) -> str:
         mode = self.mode_manager.get_mode()
