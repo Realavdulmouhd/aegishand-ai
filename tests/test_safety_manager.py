@@ -47,3 +47,30 @@ def test_safe_mode_blocks_dangerous_action() -> None:
 
     assert safety.can_execute_action("dangerous_test", is_dangerous=True) is False
     assert "dangerous" in safety.last_block_reason.lower()
+
+def test_resume_is_blocked_when_permission_was_never_granted() -> None:
+    manager = SafetyManager(safe_mode=True, require_permission=True)
+
+    manager.resume_control()
+
+    assert manager.control_enabled is False
+    assert manager.can_execute_action("left_click") is False
+
+
+def test_resume_after_granted_permission_and_pause() -> None:
+    manager = SafetyManager(safe_mode=True, require_permission=True)
+    manager.request_control_permission()
+    manager.pause_control()
+
+    manager.resume_control()
+
+    assert manager.control_enabled is True
+
+
+def test_enabled_on_startup_counts_as_granted_only_without_permission_requirement() -> None:
+    manager = SafetyManager(safe_mode=True, require_permission=False, control_enabled=True)
+    manager.pause_control()
+
+    manager.resume_control()
+
+    assert manager.control_enabled is True

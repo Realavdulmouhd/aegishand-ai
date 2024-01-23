@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass
@@ -10,12 +10,18 @@ class SafetyManager:
     control_enabled: bool = False
     emergency_stopped: bool = False
     last_block_reason: str = "none"
+    permission_granted: bool = field(default=False, init=False)
+
+    def __post_init__(self) -> None:
+        # Starting with control enabled means the caller already holds permission.
+        self.permission_granted = self.control_enabled
 
     def request_control_permission(self) -> None:
         if self.emergency_stopped:
             self.last_block_reason = "Emergency stop is active."
             return
 
+        self.permission_granted = True
         self.control_enabled = True
         self.last_block_reason = "none"
 
@@ -26,6 +32,10 @@ class SafetyManager:
     def resume_control(self) -> None:
         if self.emergency_stopped:
             self.last_block_reason = "Emergency stop is active. Restart the runtime to control again."
+            return
+
+        if self.require_permission and not self.permission_granted:
+            self.last_block_reason = "Control permission was never granted."
             return
 
         self.control_enabled = True
