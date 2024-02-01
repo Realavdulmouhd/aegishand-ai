@@ -4,12 +4,15 @@ import sys
 import time
 from dataclasses import dataclass
 from logging import Logger
+from collections.abc import Callable
 from typing import Any
 
 try:
     import cv2
 except ImportError:  # pragma: no cover
     cv2 = None
+
+from aegishand.ui.display import KEY_ESCAPE, OpenCVDisplay
 
 
 class CameraStreamError(RuntimeError):
@@ -179,30 +182,38 @@ def draw_camera_status(frame: Any, camera_index: int, fps: float) -> Any:
     return frame
 
 
-def run_camera_preview(config: CameraStreamConfig, logger: Logger | None = None) -> None:
-    if cv2 is None:
-        raise CameraStreamError("OpenCV is not installed. Run: pip install -r requirements.txt")
+def preview_loop(
+    camera: Any,
+    display: Any,
+    camera_index: int,
+    camera_timeout_seconds: float = 3.0,
+    clock: Callable[[], float] = time.monotonic,
+) -> None:
+    """Show raw frames until Q or Esc. Raises CameraStreamError if frames stop."""
+    last_frame_time = clock()
 
-    window_title = "AegisHand AI Camera Preview"
+    while True:
+        camera_frame = camera.read()
+
+        if camera_frame is None:
+            if clock() - last_frame_time >= camera_timeout_seconds:
+                raise CameraStreamError(
+                    f"Camera delivered no frames for {camera_timeout_seconds:.1f}s. "
+                    "Check the connection or camera permission."
+                )
+
+            key = display.poll_key(15)
+        else:
+            last_frame_time = clock()
+            display.show(draw_camera_status(camera_frame.image, camera_index, camera_frame.fps))
+            key = display.poll_key(1)
+
+        if key in (KEY_ESCAPE, ord("q")):
+            return
+
+
+def run_camera_preview(config: CameraStreamConfig, logger: Logger | None = None) -> None:
+    display = OpenCVDisplay("AegisHand AI Camera Preview")
 
     with CameraStream(config=config, logger=logger) as camera:
-        while True:
-            camera_frame = camera.read()
-
-            if camera_frame is None:
-                if logger:
-                    logger.warning("Camera returned an empty frame")
-                continue
-
-            preview = draw_camera_status(
-                frame=camera_frame.image,
-                camera_index=config.index,
-                fps=camera_frame.fps,
-            )
-
-            cv2.imshow(window_title, preview)
-
-            key = cv2.waitKey(1) & 0xFF
-
-            if key in (27, ord("q")):
-                break
+        preview_loop(camera=camera, display=display, camera_index=config.index)

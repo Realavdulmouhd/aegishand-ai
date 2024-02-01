@@ -1,0 +1,159 @@
+from __future__ import annotations
+
+import pytest
+from fakes import (
+    FakeCamera,
+    FakeClock,
+    FakeDisplay,
+    FakeMouse,
+    FakeTracker,
+    NoTwoHands,
+    PassThroughHUD,
+    RecordingEventLogger,
+    ScriptedRecognizer,
+    make_frame,
+)
+
+from aegishand.camera.camera_stream import CameraStreamError
+from aegishand.drawing.air_canvas import AirCanvas
+from aegishand.gestures.gesture_types import GestureType
+from aegishand.modes.mode_manager import ModeManager
+from aegishand.profiles.profile_manager import ProfileManager
+from aegishand.runtime.gesture_runtime import GestureSession, run_session_loop
+from aegishand.safety.cooldown import CooldownManager
+from aegishand.safety.safety_manager import SafetyManager
+
+NO_KEY = -1
+
+
+def make_session(
+    gestures: list[GestureType],
+    mouse: FakeMouse | None = None,
+    event_logger: RecordingEventLogger | None = None,
+    air_canvas: AirCanvas | None = None,
+    mode: str = "mouse",
+) -> tuple[GestureSession, SafetyManager, ModeManager]:
+    mode_manager = ModeManager()
+    mode_manager.set_mode(mode)
+    safety = SafetyManager(safe_mode=True, require_permission=True)
+    safety.request_control_permission()
+
+    session = GestureSession(
+        mode_manager=mode_manager,
+        profile_manager=ProfileManager.from_yaml(path="config/gestures.yaml", active_profile="default"),
+        safety_manager=safety,
+        cooldown_manager=CooldownManager(default_seconds=0.0),
+        recognizer=ScriptedRecognizer(gestures),
+        two_hand_recognizer=NoTwoHands(),
+        hud=PassThroughHUD(),
+        mouse_controller=mouse,
+        air_canvas=air_canvas,
+        event_logger=event_logger,
+    )
+    return session, safety, mode_manager
+
+
+def test_dropped_frame_releases_held_drag() -> None:
+    mouse = FakeMouse()
+    session, _, _ = make_session([GestureType.PINCH], mouse=mouse)
+    camera = FakeCamera([make_frame(), None])
+    drag_state_at_each_poll: list[bool] = []
+    display = FakeDisplay(
+        [NO_KEY, ord("q")],
+        on_poll=lambda: drag_state_at_each_poll.append(mouse.drag_active),
+    )
+
+    run_session_loop(session, camera, FakeTracker(), display, clock=FakeClock(step=0.0))
+
+    assert drag_state_at_each_poll[:2] == [True, False]
+
+
+def test_keys_still_work_while_camera_returns_no_frames() -> None:
+    session, safety, _ = make_session([GestureType.INDEX_POINT], mouse=FakeMouse())
+    camera = FakeCamera([None, None, None])
+    display = FakeDisplay([ord("e"), NO_KEY, ord("q")])
+
+    run_session_loop(session, camera, FakeTracker(), display, clock=FakeClock(step=0.0))
+
+    assert safety.emergency_stopped is True
+
+
+def test_camera_that_stops_delivering_frames_ends_the_loop() -> None:
+    session, _, _ = make_session([GestureType.INDEX_POINT], mouse=FakeMouse())
+    camera = FakeCamera([])
+    display = FakeDisplay([NO_KEY] * 50)
+
+    with pytest.raises(CameraStreamError):
+        run_session_loop(
+            session,
+            camera,
+            FakeTracker(),
+            display,
+            camera_timeout_seconds=2.0,
+            clock=FakeClock(step=0.5),
+        )
+
+
+def test_crash_inside_loop_still_releases_drag() -> None:
+    mouse = FakeMouse()
+    session, _, _ = make_session([GestureType.PINCH], mouse=mouse)
+    camera = FakeCamera([make_frame(), make_frame()])
+    tracker = FakeTracker()
+    display = FakeDisplay([NO_KEY, NO_KEY])
+
+    def fail_after_first(image: object) -> object:
+        tracker.process_frame = _raise  # type: ignore[method-assign]
+        return FakeTracker().process_frame(image)
+
+    def _raise(image: object) -> object:
+        raise RuntimeError("tracker failure")
+
+    tracker.process_frame = fail_after_first  # type: ignore[method-assign]
+
+    with pytest.raises(RuntimeError):
+        run_session_loop(session, camera, tracker, display, clock=FakeClock(step=0.0))
+
+    assert mouse.drag_active is False
+
+
+def test_keyboard_mode_change_releases_drag() -> None:
+    mouse = FakeMouse()
+    session, _, _ = make_session([GestureType.PINCH], mouse=mouse)
+    camera = FakeCamera([make_frame(), make_frame()])
+    drag_state_at_each_poll: list[bool] = []
+    display = FakeDisplay(
+        [ord("3"), NO_KEY],
+        on_poll=lambda: drag_state_at_each_poll.append(mouse.drag_active),
+    )
+
+    run_session_loop(session, camera, FakeTracker(), display, clock=FakeClock(step=0.0))
+
+    # Frame 1 starts the drag, key 3 switches to media mode; frame 2 must not still be dragging.
+    assert drag_state_at_each_poll[:2] == [True, False]
+
+
+def test_continuous_cursor_movement_is_logged_once() -> None:
+    events = RecordingEventLogger()
+    session, _, _ = make_session([GestureType.INDEX_POINT], mouse=FakeMouse(), event_logger=events)
+    camera = FakeCamera([make_frame() for _ in range(10)])
+    display = FakeDisplay([NO_KEY] * 10 + [ord("q")])
+
+    run_session_loop(session, camera, FakeTracker(), display, clock=FakeClock(step=0.0))
+
+    assert len(events.of_type("action_dispatch")) == 1
+
+
+def test_drawing_logs_start_not_every_point() -> None:
+    events = RecordingEventLogger()
+    session, _, _ = make_session(
+        [GestureType.INDEX_POINT],
+        event_logger=events,
+        air_canvas=AirCanvas(),
+        mode="drawing",
+    )
+    camera = FakeCamera([make_frame() for _ in range(10)])
+    display = FakeDisplay([NO_KEY] * 10 + [ord("q")])
+
+    run_session_loop(session, camera, FakeTracker(), display, clock=FakeClock(step=0.0))
+
+    assert len(events.of_type("drawing")) <= 1

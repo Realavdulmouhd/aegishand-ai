@@ -1,28 +1,351 @@
 from __future__ import annotations
 
+import time
+from collections.abc import Callable
 from logging import Logger
+from typing import Any, Protocol
 
-try:
-    import cv2
-except ImportError:  # pragma: no cover
-    cv2 = None
-
-from aegishand.camera.camera_stream import CameraStream, CameraStreamConfig
+from aegishand.camera.camera_stream import CameraFrame, CameraStream, CameraStreamConfig, CameraStreamError
 from aegishand.control.action_dispatcher import ActionDispatcher, ActionDispatchResult
 from aegishand.control.mouse_controller import MouseController
 from aegishand.control.system_controller import SystemController
 from aegishand.diagnostics.event_logger import DiagnosticEventLogger
 from aegishand.drawing.air_canvas import AirCanvas
 from aegishand.gestures.gesture_types import RecognizedGesture
-from aegishand.gestures.rule_based_recognizer import RuleBasedGestureRecognizer
-from aegishand.gestures.two_hand_recognizer import TwoHandGestureRecognizer
 from aegishand.modes.mode_manager import ModeManager
 from aegishand.profiles.profile_manager import ProfileManager
 from aegishand.safety.cooldown import CooldownManager
 from aegishand.safety.safety_manager import SafetyManager
-from aegishand.ui.hud import HUDStatus, ProfessionalHUD
-from aegishand.vision.hand_tracker import HandTrackerConfig, HandTrackerError, MediaPipeHandTracker
+from aegishand.ui.display import KEY_ESCAPE, NO_KEY, Display, OpenCVDisplay
+from aegishand.ui.hud import HUDStatus
+from aegishand.vision.hand_tracker import (
+    HandTrackerConfig,
+    HandTrackingResult,
+    MediaPipeHandTracker,
+)
 from aegishand.vision.landmark_utils import get_landmark
+
+WINDOW_TITLE = "AegisHand AI Gesture Runtime"
+MODE_SHORTCUT_KEYS = frozenset(ord(str(number)) for number in range(1, 8))
+DEFAULT_CAMERA_TIMEOUT_SECONDS = 3.0
+MISSING_FRAME_KEY_DELAY_MS = 15
+
+
+class FrameSource(Protocol):
+    def read(self) -> CameraFrame | None: ...
+
+
+class HandTracker(Protocol):
+    def process_frame(self, image: Any) -> HandTrackingResult: ...
+
+
+class SingleHandRecognizer(Protocol):
+    def recognize(self, hand: Any) -> RecognizedGesture: ...
+
+
+class TwoHandRecognizer(Protocol):
+    def recognize(self, hands: tuple[Any, ...]) -> RecognizedGesture | None: ...
+
+
+class HUD(Protocol):
+    def draw(self, frame: Any, result: HandTrackingResult, status: HUDStatus) -> Any: ...
+
+
+class EventLogger(Protocol):
+    enabled: bool
+
+    def log(self, event_type: str, message: str, **data: Any) -> None: ...
+
+
+class GestureSession:
+    """
+    Per-frame behaviour of the gesture runtime, without any device access.
+
+    The session turns one tracking result into at most one dispatched action,
+    keeps the HUD and logs in step, and makes sure a held mouse button is
+    released whenever tracking, the camera or the session itself stops.
+    """
+
+    def __init__(
+        self,
+        mode_manager: ModeManager,
+        profile_manager: ProfileManager,
+        safety_manager: SafetyManager,
+        cooldown_manager: CooldownManager,
+        recognizer: SingleHandRecognizer,
+        two_hand_recognizer: TwoHandRecognizer,
+        hud: HUD,
+        mouse_controller: MouseController | Any | None = None,
+        system_controller: SystemController | Any | None = None,
+        air_canvas: AirCanvas | None = None,
+        event_logger: EventLogger | None = None,
+        logger: Logger | None = None,
+    ) -> None:
+        self.mode_manager = mode_manager
+        self.profile_manager = profile_manager
+        self.safety_manager = safety_manager
+        self.recognizer = recognizer
+        self.two_hand_recognizer = two_hand_recognizer
+        self.hud = hud
+        self.mouse_controller = mouse_controller
+        self.system_controller = system_controller
+        self.air_canvas = air_canvas
+        self.event_logger = event_logger
+        self.logger = logger
+
+        self.dispatcher = ActionDispatcher(
+            mode_manager=mode_manager,
+            profile_manager=profile_manager,
+            safety_manager=safety_manager,
+            cooldown_manager=cooldown_manager,
+            mouse_controller=mouse_controller,
+            system_controller=system_controller,
+        )
+
+        self._last_logged_dispatch: tuple[str, bool, str] | None = None
+
+    def process_frame(self, camera_frame: CameraFrame, result: HandTrackingResult) -> Any:
+        """Handle one tracked frame and return the annotated preview image."""
+        primary_hand = result.hands[0] if result.has_hands else None
+        gesture = self._recognize(result.hands, primary_hand)
+        dispatch_result = self.dispatcher.dispatch(gesture=gesture, hand=primary_hand)
+
+        self._log_dispatch_change(gesture, dispatch_result)
+
+        preview = camera_frame.image
+
+        if self.air_canvas is not None:
+            self._update_drawing(dispatch_result, primary_hand, result)
+            preview = self.air_canvas.overlay(preview)
+
+        status = self._build_status(
+            gesture=gesture,
+            result=result,
+            fps=camera_frame.fps,
+            dispatch_result=dispatch_result,
+        )
+
+        return self.hud.draw(frame=preview, result=result, status=status)
+
+    def handle_missing_frame(self, first_in_gap: bool) -> None:
+        """Stop anything continuous when the camera gives no frame."""
+        self.dispatcher.dispatch(gesture=None, hand=None)
+
+        if first_in_gap:
+            self._warn("Camera returned no frame")
+
+        if self.air_canvas is not None:
+            self.air_canvas.lift_pen()
+
+    def handle_key(self, key: int) -> bool:
+        """Apply one key press. Returns True when the runtime should close."""
+        if key in (KEY_ESCAPE, ord("q")):
+            return True
+
+        if key == ord("e"):
+            self.safety_manager.trigger_emergency_stop()
+            self.release_held_input()
+            self._log_event("emergency_stop", "Emergency stop triggered from keyboard.")
+            self._warn("Emergency stop triggered from keyboard")
+        elif key == ord("p"):
+            self._toggle_pause()
+        elif key == ord("m"):
+            self._after_mode_change(self.mode_manager.cycle_next(), "Mode changed from keyboard.")
+        elif key in MODE_SHORTCUT_KEYS:
+            selected_mode = self.mode_manager.set_from_shortcut(chr(key))
+
+            if selected_mode is not None:
+                self._after_mode_change(selected_mode, "Mode changed by shortcut.")
+        elif key == ord("c") and self.air_canvas is not None:
+            self.air_canvas.clear()
+            self._log_event("drawing", "Canvas cleared from keyboard.")
+
+        return False
+
+    def release_held_input(self) -> None:
+        """Release a held mouse button, if any. Safe to call at any time."""
+        if self.mouse_controller is not None and self.mouse_controller.drag_active:
+            self.mouse_controller.end_drag()
+
+    def _recognize(self, hands: tuple[Any, ...], primary_hand: Any | None) -> RecognizedGesture:
+        two_hand_gesture = self.two_hand_recognizer.recognize(hands)
+
+        if two_hand_gesture is not None:
+            return two_hand_gesture
+
+        return self.recognizer.recognize(primary_hand)
+
+    def _toggle_pause(self) -> None:
+        if self.safety_manager.control_enabled:
+            self.safety_manager.pause_control()
+            self.release_held_input()
+            self._log_event("control_paused", "Control paused from keyboard.")
+            self._info("Control paused from keyboard")
+            return
+
+        if self.mouse_controller is None or not self.mouse_controller.desktop_control_enabled:
+            return
+
+        self.safety_manager.resume_control()
+
+        if self.safety_manager.control_enabled:
+            self._log_event("control_resumed", "Control resumed from keyboard.")
+            self._info("Control resumed from keyboard")
+
+    def _after_mode_change(self, new_mode: Any, message: str) -> None:
+        self.release_held_input()
+
+        if self.air_canvas is not None:
+            self.air_canvas.lift_pen()
+
+        self._log_event("mode_changed", message, mode=new_mode.value)
+        self._info(f"Mode changed to {new_mode.value}")
+
+    def _update_drawing(
+        self,
+        dispatch_result: ActionDispatchResult,
+        primary_hand: Any | None,
+        result: HandTrackingResult,
+    ) -> None:
+        assert self.air_canvas is not None
+
+        if dispatch_result.action_name == "clear_canvas":
+            self._log_event("drawing", self.air_canvas.clear().message, mode=self._mode())
+            return
+
+        if dispatch_result.action_name != "draw_air" or primary_hand is None:
+            self.air_canvas.lift_pen()
+            return
+
+        status = self.air_canvas.draw_point(
+            landmark=get_landmark(primary_hand.landmarks, 8),
+            frame_width=result.frame_width,
+            frame_height=result.frame_height,
+        )
+
+        if status.message == "Drawing started.":
+            self._log_event("drawing", status.message, mode=self._mode())
+
+    def _log_dispatch_change(self, gesture: RecognizedGesture, dispatch_result: ActionDispatchResult) -> None:
+        if dispatch_result.action_name == "none":
+            self._last_logged_dispatch = None
+            return
+
+        signature = (dispatch_result.action_name, dispatch_result.executed, dispatch_result.message)
+
+        if signature == self._last_logged_dispatch:
+            return
+
+        self._last_logged_dispatch = signature
+        self._log_event(
+            "action_dispatch",
+            dispatch_result.message,
+            gesture=gesture.label,
+            action=dispatch_result.action_name,
+            executed=dispatch_result.executed,
+            mode=self._mode(),
+            profile=self.profile_manager.active_profile_name,
+        )
+
+    def _build_status(
+        self,
+        gesture: RecognizedGesture,
+        result: HandTrackingResult,
+        fps: float,
+        dispatch_result: ActionDispatchResult,
+    ) -> HUDStatus:
+        safety = self.safety_manager
+        controller_can_act = any(
+            controller is not None and controller.desktop_control_enabled
+            for controller in (self.mouse_controller, self.system_controller)
+        )
+
+        cursor = dispatch_result.cursor_position
+        warning = dispatch_result.message
+
+        if safety.emergency_stopped:
+            warning = "EMERGENCY STOP ACTIVE. Restart runtime before controlling again."
+
+        primary_hand = result.hands[0] if result.has_hands else None
+
+        return HUDStatus(
+            active_mode=self._mode(),
+            active_profile=self.profile_manager.active_profile_name,
+            tracking_status="Tracking" if result.has_hands else "No hand detected",
+            gesture_label=gesture.label,
+            gesture_confidence=gesture.confidence,
+            action_name=dispatch_result.action_name,
+            fps=fps,
+            hand_count=result.hand_count,
+            handedness=primary_hand.handedness if primary_hand is not None else "none",
+            desktop_control_enabled=controller_can_act and safety.control_enabled and not safety.emergency_stopped,
+            safe_mode=safety.safe_mode,
+            cursor_position=(cursor.x, cursor.y) if cursor is not None else None,
+            warning=warning,
+            diagnostics_enabled=self.event_logger is not None and self.event_logger.enabled,
+        )
+
+    def _mode(self) -> str:
+        return str(self.mode_manager.get_mode().value)
+
+    def _log_event(self, event_type: str, message: str, **data: Any) -> None:
+        if self.event_logger is not None:
+            self.event_logger.log(event_type, message, **data)
+
+    def _info(self, message: str) -> None:
+        if self.logger is not None:
+            self.logger.info(message)
+
+    def _warn(self, message: str) -> None:
+        if self.logger is not None:
+            self.logger.warning(message)
+
+
+def run_session_loop(
+    session: GestureSession,
+    camera: FrameSource,
+    tracker: HandTracker,
+    display: Display,
+    camera_timeout_seconds: float = DEFAULT_CAMERA_TIMEOUT_SECONDS,
+    clock: Callable[[], float] = time.monotonic,
+) -> None:
+    """
+    Run frames through the session until the user closes the window.
+
+    Keys are read on every pass, including passes without a camera frame, so
+    E and Q keep working when the camera stalls. If no frame arrives for
+    ``camera_timeout_seconds`` the loop raises CameraStreamError. A held mouse
+    button is released however the loop ends.
+    """
+    last_frame_time = clock()
+    missing_frame_logged = False
+
+    try:
+        while True:
+            camera_frame = camera.read()
+
+            if camera_frame is None:
+                session.handle_missing_frame(first_in_gap=not missing_frame_logged)
+                missing_frame_logged = True
+
+                if clock() - last_frame_time >= camera_timeout_seconds:
+                    raise CameraStreamError(
+                        f"Camera delivered no frames for {camera_timeout_seconds:.1f}s. "
+                        "Check the connection or camera permission."
+                    )
+
+                key = display.poll_key(MISSING_FRAME_KEY_DELAY_MS)
+            else:
+                last_frame_time = clock()
+                missing_frame_logged = False
+                result = tracker.process_frame(camera_frame.image)
+                display.show(session.process_frame(camera_frame, result))
+                key = display.poll_key(1)
+
+            if key != NO_KEY and session.handle_key(key):
+                break
+    finally:
+        session.release_held_input()
 
 
 def run_gesture_runtime(
@@ -32,27 +355,30 @@ def run_gesture_runtime(
     profile_manager: ProfileManager,
     safety_manager: SafetyManager,
     cooldown_manager: CooldownManager,
-    recognizer: RuleBasedGestureRecognizer,
-    two_hand_recognizer: TwoHandGestureRecognizer,
-    hud: ProfessionalHUD,
+    recognizer: SingleHandRecognizer,
+    two_hand_recognizer: TwoHandRecognizer,
+    hud: HUD,
     mouse_controller: MouseController | None = None,
     system_controller: SystemController | None = None,
     air_canvas: AirCanvas | None = None,
     event_logger: DiagnosticEventLogger | None = None,
     logger: Logger | None = None,
 ) -> None:
-    if cv2 is None:
-        raise HandTrackerError("OpenCV is not installed. Run: pip install -r requirements.txt")
+    display = OpenCVDisplay(WINDOW_TITLE)
 
-    window_title = "AegisHand AI Gesture Runtime"
-
-    dispatcher = ActionDispatcher(
+    session = GestureSession(
         mode_manager=mode_manager,
         profile_manager=profile_manager,
         safety_manager=safety_manager,
         cooldown_manager=cooldown_manager,
+        recognizer=recognizer,
+        two_hand_recognizer=two_hand_recognizer,
+        hud=hud,
         mouse_controller=mouse_controller,
         system_controller=system_controller,
+        air_canvas=air_canvas,
+        event_logger=event_logger,
+        logger=logger,
     )
 
     if event_logger:
@@ -63,291 +389,13 @@ def run_gesture_runtime(
             mode=mode_manager.get_mode().value,
         )
 
-    with CameraStream(config=camera_config, logger=logger) as camera:
-        with MediaPipeHandTracker(config=tracker_config, logger=logger) as tracker:
-            while True:
-                camera_frame = camera.read()
-
-                if camera_frame is None:
-                    if logger:
-                        logger.warning("Camera returned an empty frame")
-                    continue
-
-                result = tracker.process_frame(camera_frame.image)
-                primary_hand = result.hands[0] if result.has_hands else None
-
-                gesture = _recognize_best_gesture(
-                    hands=result.hands,
-                    primary_hand=primary_hand,
-                    recognizer=recognizer,
-                    two_hand_recognizer=two_hand_recognizer,
-                )
-
-                dispatch_result = dispatcher.dispatch(
-                    gesture=gesture,
-                    hand=primary_hand,
-                )
-
-                if event_logger and dispatch_result.action_name != "none":
-                    event_logger.log(
-                        "action_dispatch",
-                        dispatch_result.message,
-                        gesture=gesture.label,
-                        action=dispatch_result.action_name,
-                        executed=dispatch_result.executed,
-                        mode=mode_manager.get_mode().value,
-                        profile=profile_manager.active_profile_name,
-                    )
-
-                preview_frame = camera_frame.image
-
-                if air_canvas is not None:
-                    drawing_message = _handle_air_drawing(
-                        air_canvas=air_canvas,
-                        dispatch_result=dispatch_result,
-                        primary_hand=primary_hand,
-                        frame_width=result.frame_width,
-                        frame_height=result.frame_height,
-                    )
-
-                    if drawing_message and event_logger:
-                        event_logger.log(
-                            "drawing",
-                            drawing_message,
-                            mode=mode_manager.get_mode().value,
-                        )
-
-                    preview_frame = air_canvas.overlay(preview_frame)
-
-                status = _build_hud_status(
-                    gesture_label=gesture.label,
-                    gesture_confidence=gesture.confidence,
-                    result_hand_count=result.hand_count,
-                    primary_handedness=primary_hand.handedness if primary_hand else "none",
-                    fps=camera_frame.fps,
-                    mode_manager=mode_manager,
-                    profile_manager=profile_manager,
-                    safety_manager=safety_manager,
-                    dispatch_result=dispatch_result,
-                    mouse_controller=mouse_controller,
-                    system_controller=system_controller,
-                    event_logger=event_logger,
-                )
-
-                preview = hud.draw(
-                    frame=preview_frame,
-                    result=result,
-                    status=status,
-                )
-
-                cv2.imshow(window_title, preview)
-
-                key = cv2.waitKey(1) & 0xFF
-
-                should_close = _handle_keyboard_control(
-                    key=key,
-                    mode_manager=mode_manager,
-                    safety_manager=safety_manager,
-                    mouse_controller=mouse_controller,
-                    air_canvas=air_canvas,
-                    event_logger=event_logger,
-                    logger=logger,
-                )
-
-                if should_close:
-                    break
-
-    if mouse_controller is not None and mouse_controller.drag_active:
-        mouse_controller.end_drag()
-
-    if event_logger:
-        event_logger.log("runtime_closed", "Gesture runtime closed.")
-
-
-def _recognize_best_gesture(
-    hands: tuple[object, ...],
-    primary_hand: object | None,
-    recognizer: RuleBasedGestureRecognizer,
-    two_hand_recognizer: TwoHandGestureRecognizer,
-) -> RecognizedGesture:
-    two_hand_gesture = two_hand_recognizer.recognize(hands)
-
-    if two_hand_gesture is not None:
-        return two_hand_gesture
-
-    return recognizer.recognize(primary_hand)
-
-
-def _handle_air_drawing(
-    air_canvas: AirCanvas,
-    dispatch_result: ActionDispatchResult,
-    primary_hand: object | None,
-    frame_width: int,
-    frame_height: int,
-) -> str | None:
-    if dispatch_result.action_name == "clear_canvas":
-        return air_canvas.clear().message
-
-    if dispatch_result.action_name != "draw_air":
-        air_canvas.lift_pen()
-        return None
-
-    if primary_hand is None:
-        air_canvas.lift_pen()
-        return None
-
-    index_tip = get_landmark(primary_hand.landmarks, 8)
-    drawing_status = air_canvas.draw_point(
-        landmark=index_tip,
-        frame_width=frame_width,
-        frame_height=frame_height,
-    )
-
-    return drawing_status.message
-
-
-def _handle_keyboard_control(
-    key: int,
-    mode_manager: ModeManager,
-    safety_manager: SafetyManager,
-    mouse_controller: MouseController | None,
-    air_canvas: AirCanvas | None,
-    event_logger: DiagnosticEventLogger | None,
-    logger: Logger | None,
-) -> bool:
-    if key in (27, ord("q")):
-        return True
-
-    if key == ord("e"):
-        safety_manager.trigger_emergency_stop()
-
-        if mouse_controller is not None and mouse_controller.drag_active:
-            mouse_controller.end_drag()
+    try:
+        with CameraStream(config=camera_config, logger=logger) as camera, MediaPipeHandTracker(
+            config=tracker_config, logger=logger
+        ) as tracker:
+            run_session_loop(session, camera, tracker, display)
+    finally:
+        session.release_held_input()
 
         if event_logger:
-            event_logger.log("emergency_stop", "Emergency stop triggered from keyboard.")
-
-        if logger:
-            logger.warning("Emergency stop triggered from keyboard")
-
-        return False
-
-    if key == ord("p"):
-        if safety_manager.control_enabled:
-            safety_manager.pause_control()
-
-            if mouse_controller is not None and mouse_controller.drag_active:
-                mouse_controller.end_drag()
-
-            if event_logger:
-                event_logger.log("control_paused", "Control paused from keyboard.")
-
-            if logger:
-                logger.info("Control paused from keyboard")
-        else:
-            if mouse_controller is not None and mouse_controller.desktop_control_enabled:
-                safety_manager.resume_control()
-
-                if event_logger:
-                    event_logger.log("control_resumed", "Control resumed from keyboard.")
-
-                if logger:
-                    logger.info("Control resumed from keyboard")
-
-        return False
-
-    if key == ord("m"):
-        new_mode = mode_manager.cycle_next()
-
-        if air_canvas is not None and new_mode.value != "drawing":
-            air_canvas.lift_pen()
-
-        if event_logger:
-            event_logger.log("mode_changed", "Mode changed from keyboard.", mode=new_mode.value)
-
-        if logger:
-            logger.info("Mode changed to %s", new_mode.value)
-
-        return False
-
-    if key in (ord("1"), ord("2"), ord("3"), ord("4"), ord("5"), ord("6"), ord("7")):
-        selected_mode = mode_manager.set_from_shortcut(chr(key))
-
-        if selected_mode and air_canvas is not None and selected_mode.value != "drawing":
-            air_canvas.lift_pen()
-
-        if selected_mode and event_logger:
-            event_logger.log("mode_changed", "Mode changed by shortcut.", mode=selected_mode.value)
-
-        if selected_mode and logger:
-            logger.info("Mode changed to %s", selected_mode.value)
-
-        return False
-
-    if key == ord("c") and air_canvas is not None:
-        air_canvas.clear()
-
-        if event_logger:
-            event_logger.log("drawing", "Canvas cleared from keyboard.")
-
-        return False
-
-    return False
-
-
-def _build_hud_status(
-    gesture_label: str,
-    gesture_confidence: float,
-    result_hand_count: int,
-    primary_handedness: str,
-    fps: float,
-    mode_manager: ModeManager,
-    profile_manager: ProfileManager,
-    safety_manager: SafetyManager,
-    dispatch_result: ActionDispatchResult,
-    mouse_controller: MouseController | None,
-    system_controller: SystemController | None,
-    event_logger: DiagnosticEventLogger | None,
-) -> HUDStatus:
-    desktop_control_enabled = (
-        (
-            mouse_controller is not None
-            and mouse_controller.desktop_control_enabled
-        )
-        or (
-            system_controller is not None
-            and system_controller.desktop_control_enabled
-        )
-    ) and safety_manager.control_enabled and not safety_manager.emergency_stopped
-
-    cursor_tuple = None
-
-    if dispatch_result.cursor_position is not None:
-        cursor_tuple = (
-            dispatch_result.cursor_position.x,
-            dispatch_result.cursor_position.y,
-        )
-
-    warning = dispatch_result.message
-
-    if safety_manager.emergency_stopped:
-        warning = "EMERGENCY STOP ACTIVE. Restart runtime before controlling again."
-
-    tracking_status = "Tracking" if result_hand_count > 0 else "No hand detected"
-
-    return HUDStatus(
-        active_mode=mode_manager.get_mode().value,
-        active_profile=profile_manager.active_profile_name,
-        tracking_status=tracking_status,
-        gesture_label=gesture_label,
-        gesture_confidence=gesture_confidence,
-        action_name=dispatch_result.action_name,
-        fps=fps,
-        hand_count=result_hand_count,
-        handedness=primary_handedness,
-        desktop_control_enabled=desktop_control_enabled,
-        safe_mode=safety_manager.safe_mode,
-        cursor_position=cursor_tuple,
-        warning=warning,
-        diagnostics_enabled=event_logger is not None and event_logger.enabled,
-    )
+            event_logger.log("runtime_closed", "Gesture runtime closed.")
