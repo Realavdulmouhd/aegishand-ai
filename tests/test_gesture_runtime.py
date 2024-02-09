@@ -32,6 +32,7 @@ def make_session(
     event_logger: RecordingEventLogger | None = None,
     air_canvas: AirCanvas | None = None,
     mode: str = "mouse",
+    confirm_frames: int = 1,
 ) -> tuple[GestureSession, SafetyManager, ModeManager]:
     mode_manager = ModeManager()
     mode_manager.set_mode(mode)
@@ -49,6 +50,7 @@ def make_session(
         mouse_controller=mouse,
         air_canvas=air_canvas,
         event_logger=event_logger,
+        gesture_confirm_frames=confirm_frames,
     )
     return session, safety, mode_manager
 
@@ -157,3 +159,26 @@ def test_drawing_logs_start_not_every_point() -> None:
     run_session_loop(session, camera, FakeTracker(), display, clock=FakeClock(step=0.0))
 
     assert len(events.of_type("drawing")) <= 1
+
+
+def test_one_frame_of_peace_does_not_click_with_default_confirmation() -> None:
+    mouse = FakeMouse()
+    gestures = [GestureType.INDEX_POINT, GestureType.PEACE, GestureType.INDEX_POINT, GestureType.INDEX_POINT]
+    session, _, _ = make_session(gestures, mouse=mouse, confirm_frames=3)
+    camera = FakeCamera([make_frame() for _ in range(4)])
+    display = FakeDisplay([NO_KEY] * 4 + [ord("q")])
+
+    run_session_loop(session, camera, FakeTracker(), display, clock=FakeClock(step=0.0))
+
+    assert mouse.left_clicks == 0
+
+
+def test_steady_peace_clicks_once_after_confirmation() -> None:
+    mouse = FakeMouse()
+    session, _, _ = make_session([GestureType.PEACE], mouse=mouse, confirm_frames=3)
+    camera = FakeCamera([make_frame() for _ in range(8)])
+    display = FakeDisplay([NO_KEY] * 8 + [ord("q")])
+
+    run_session_loop(session, camera, FakeTracker(), display, clock=FakeClock(step=0.0))
+
+    assert mouse.left_clicks == 1

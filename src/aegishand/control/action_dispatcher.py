@@ -13,6 +13,31 @@ from aegishand.safety.safety_manager import SafetyManager
 from aegishand.vision.landmark_utils import NormalizedLandmark, get_landmark
 
 
+# Actions that should happen once per gesture hold. Holding the gesture does
+# not repeat them; the user has to change gesture first.
+ONCE_PER_HOLD_ACTIONS = frozenset(
+    {
+        "left_click",
+        "right_click",
+        "play_pause",
+        "next_track",
+        "previous_track",
+        "mute",
+        "presentation_start",
+        "presentation_next",
+        "presentation_previous",
+        "presentation_blank",
+        "presentation_unblank",
+        "presentation_zoom_in",
+        "presentation_zoom_out",
+        "security_lock",
+        "security_pause",
+        "security_resume",
+        "clear_canvas",
+    }
+)
+
+
 class HandLike(Protocol):
     handedness: str
     confidence: float
@@ -292,6 +317,7 @@ class ActionDispatcher:
 
         self._last_scroll_y: float | None = None
         self._dragging = False
+        self._held: tuple[str, str] | None = None
 
     def dispatch(
         self,
@@ -333,6 +359,7 @@ class ActionDispatcher:
         if gesture is None:
             self._stop_continuous_actions()
             self._last_scroll_y = None
+            self._held = None
 
             return self._result(
                 action_name="none",
@@ -360,6 +387,7 @@ class ActionDispatcher:
         }:
             self._stop_continuous_actions()
             self._last_scroll_y = None
+            self._held = None
 
             return self._result(
                 action_name="none",
@@ -410,6 +438,18 @@ class ActionDispatcher:
                 action_name=action_name,
                 executed=False,
                 message="Gesture confidence is too low for action.",
+                preview_only=True,
+            )
+
+        hold = (active_mode, gesture_label)
+        is_new_hold = hold != self._held
+        self._held = hold
+
+        if action_name in ONCE_PER_HOLD_ACTIONS and not is_new_hold:
+            return self._result(
+                action_name=action_name,
+                executed=False,
+                message=f"{action_name} already handled. Change gesture to repeat it.",
                 preview_only=True,
             )
 

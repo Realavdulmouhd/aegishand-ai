@@ -11,6 +11,7 @@ from aegishand.control.mouse_controller import MouseController
 from aegishand.control.system_controller import SystemController
 from aegishand.diagnostics.event_logger import DiagnosticEventLogger
 from aegishand.drawing.air_canvas import AirCanvas
+from aegishand.gestures.gesture_gate import GestureGate
 from aegishand.gestures.gesture_types import RecognizedGesture
 from aegishand.modes.mode_manager import ModeManager
 from aegishand.profiles.profile_manager import ProfileManager
@@ -80,6 +81,7 @@ class GestureSession:
         air_canvas: AirCanvas | None = None,
         event_logger: EventLogger | None = None,
         logger: Logger | None = None,
+        gesture_confirm_frames: int = 3,
     ) -> None:
         self.mode_manager = mode_manager
         self.profile_manager = profile_manager
@@ -102,12 +104,13 @@ class GestureSession:
             system_controller=system_controller,
         )
 
+        self.gate = GestureGate(confirm_frames=gesture_confirm_frames)
         self._last_logged_dispatch: tuple[str, bool, str] | None = None
 
     def process_frame(self, camera_frame: CameraFrame, result: HandTrackingResult) -> Any:
         """Handle one tracked frame and return the annotated preview image."""
         primary_hand = result.hands[0] if result.has_hands else None
-        gesture = self._recognize(result.hands, primary_hand)
+        gesture = self.gate.update(self._recognize(result.hands, primary_hand))
         dispatch_result = self.dispatcher.dispatch(gesture=gesture, hand=primary_hand)
 
         self._log_dispatch_change(gesture, dispatch_result)
@@ -130,6 +133,7 @@ class GestureSession:
     def handle_missing_frame(self, first_in_gap: bool) -> None:
         """Stop anything continuous when the camera gives no frame."""
         self.dispatcher.dispatch(gesture=None, hand=None)
+        self.gate.reset()
 
         if first_in_gap:
             self._warn("Camera returned no frame")
@@ -363,6 +367,8 @@ def run_gesture_runtime(
     air_canvas: AirCanvas | None = None,
     event_logger: DiagnosticEventLogger | None = None,
     logger: Logger | None = None,
+    gesture_confirm_frames: int = 3,
+    camera_timeout_seconds: float = DEFAULT_CAMERA_TIMEOUT_SECONDS,
 ) -> None:
     display = OpenCVDisplay(WINDOW_TITLE)
 
@@ -379,6 +385,7 @@ def run_gesture_runtime(
         air_canvas=air_canvas,
         event_logger=event_logger,
         logger=logger,
+        gesture_confirm_frames=gesture_confirm_frames,
     )
 
     if event_logger:
@@ -393,7 +400,7 @@ def run_gesture_runtime(
         with CameraStream(config=camera_config, logger=logger) as camera, MediaPipeHandTracker(
             config=tracker_config, logger=logger
         ) as tracker:
-            run_session_loop(session, camera, tracker, display)
+            run_session_loop(session, camera, tracker, display, camera_timeout_seconds=camera_timeout_seconds)
     finally:
         session.release_held_input()
 

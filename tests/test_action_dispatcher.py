@@ -257,3 +257,67 @@ def test_pinch_in_drawing_mode_does_not_start_drag() -> None:
     )
 
     assert mouse.drag_active is False
+
+
+def test_held_peace_clicks_once() -> None:
+    from dataclasses import replace
+
+    dispatcher, mouse, _, _, _ = make_dispatcher()
+    dispatcher.config = replace(dispatcher.config, click_cooldown_seconds=0.0)
+
+    for _ in range(5):
+        dispatcher.dispatch(
+            gesture=RecognizedGesture(GestureType.PEACE, confidence=0.90),
+            hand=make_hand(),
+        )
+
+    assert mouse.left_clicks == 1
+
+
+def test_peace_clicks_again_after_release() -> None:
+    import time
+
+    dispatcher, mouse, _, _, _ = make_dispatcher()
+    peace = RecognizedGesture(GestureType.PEACE, confidence=0.90)
+
+    dispatcher.dispatch(gesture=peace, hand=make_hand())
+    dispatcher.dispatch(gesture=RecognizedGesture(GestureType.INDEX_POINT, confidence=0.90), hand=make_hand())
+    time.sleep(0.12)
+    dispatcher.dispatch(gesture=peace, hand=make_hand())
+
+    assert mouse.left_clicks == 2
+
+
+def test_held_presentation_gesture_advances_one_slide() -> None:
+    dispatcher, _, system, _, mode_manager = make_dispatcher()
+    mode_manager.set_mode("presentation")
+
+    for _ in range(4):
+        dispatcher.dispatch(
+            gesture=RecognizedGesture(GestureType.INDEX_POINT, confidence=0.90),
+            hand=make_hand(),
+        )
+
+    assert system.calls == ["presentation_next"]
+
+
+def test_held_volume_gesture_keeps_repeating() -> None:
+    dispatcher, _, system, _, mode_manager = make_dispatcher()
+    mode_manager.set_mode("volume")
+
+    for _ in range(3):
+        dispatcher.dispatch(
+            gesture=RecognizedGesture(GestureType.INDEX_POINT, confidence=0.90),
+            hand=make_hand(),
+        )
+
+    assert system.calls == ["volume_up", "volume_up", "volume_up"]
+
+
+def test_low_confidence_first_frame_does_not_use_up_the_hold() -> None:
+    dispatcher, mouse, _, _, _ = make_dispatcher()
+
+    dispatcher.dispatch(gesture=RecognizedGesture(GestureType.PEACE, confidence=0.30), hand=make_hand())
+    dispatcher.dispatch(gesture=RecognizedGesture(GestureType.PEACE, confidence=0.90), hand=make_hand())
+
+    assert mouse.left_clicks == 1
