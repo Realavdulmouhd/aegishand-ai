@@ -36,6 +36,7 @@ class SystemController:
         self,
         config: SystemControllerConfig,
         desktop_control_enabled: bool,
+        pyautogui_failsafe: bool = True,
     ) -> None:
         config.validate()
 
@@ -45,7 +46,7 @@ class SystemController:
         self._pyautogui: Any | None = None
 
         if desktop_control_enabled:
-            self._prepare_pyautogui()
+            self._prepare_pyautogui(pyautogui_failsafe=pyautogui_failsafe)
 
     def play_pause(self) -> SystemActionResult:
         return self._press_media_key("playpause", "Play or pause")
@@ -240,7 +241,7 @@ class SystemController:
                 message=f"Brightness control is not supported here: {exc}",
             )
 
-    def _prepare_pyautogui(self) -> None:
+    def _prepare_pyautogui(self, pyautogui_failsafe: bool) -> None:
         try:
             import pyautogui
         except ImportError as exc:
@@ -248,6 +249,7 @@ class SystemController:
                 "PyAutoGUI is not installed. Run: python -m pip install -r requirements.txt"
             ) from exc
 
+        pyautogui.FAILSAFE = pyautogui_failsafe
         pyautogui.PAUSE = 0
         self._pyautogui = pyautogui
 

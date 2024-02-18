@@ -47,3 +47,16 @@ def test_system_controller_previews_brightness_without_desktop_control() -> None
 
     assert result.executed is False
     assert "previewed" in result.message.lower()
+
+def test_system_controller_turns_on_pyautogui_failsafe(monkeypatch) -> None:
+    import sys
+    import types
+
+    fake = types.ModuleType("pyautogui")
+    fake.FAILSAFE = False
+    fake.PAUSE = 0.1
+    monkeypatch.setitem(sys.modules, "pyautogui", fake)
+
+    SystemController(config=make_config(), desktop_control_enabled=True)
+
+    assert fake.FAILSAFE is True

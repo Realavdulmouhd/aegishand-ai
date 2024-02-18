@@ -59,13 +59,21 @@ safety:
   dangerous_action_confirmation: true
   pyautogui_failsafe: true
   pause_on_no_hand: true
+  # Frames a new gesture must be seen in a row before it can act.
+  gesture_confirm_frames: 3
+  # The runtime stops if the camera delivers no frame for this long.
+  camera_timeout_seconds: 3.0
 
 logging:
   level: "INFO"
   file_enabled: true
   file_path: "logs/aegishand.log"
 
-  data_collection:
+# Not used by the current runtime: data_collection, ml and dashboard below,
+# and runtime.debug, control.preferred_hand, safety.emergency_key (the
+# emergency key is E), safety.pause_on_no_hand,
+# safety.dangerous_action_confirmation and diagnostics.log_*.
+data_collection:
   enabled: true
   dataset_path: "data/gesture_samples.csv"
 

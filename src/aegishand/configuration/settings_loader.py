@@ -110,6 +110,8 @@ class SafetySettings:
     dangerous_action_confirmation: bool
     pyautogui_failsafe: bool
     pause_on_no_hand: bool
+    gesture_confirm_frames: int
+    camera_timeout_seconds: float
 
 
 @dataclass(frozen=True)
@@ -212,6 +214,8 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         "dangerous_action_confirmation": True,
         "pyautogui_failsafe": True,
         "pause_on_no_hand": True,
+        "gesture_confirm_frames": 3,
+        "camera_timeout_seconds": 3.0,
     },
     "logging": {
         "level": "INFO",
@@ -267,6 +271,11 @@ def _build_dataclass(cls: type[Any], values: dict[str, Any], section_name: str) 
             f"Settings section '{section_name}' is missing required field(s): {missing_list}"
         )
 
+    field_types = {field.name: str(field.type) for field in fields(cls)}
+
+    for key, value in list(filtered.items()):
+        filtered[key] = _check_type(value, field_types[key], section_name, key)
+
     try:
         return cls(**filtered)
     except TypeError as exc:
@@ -275,10 +284,48 @@ def _build_dataclass(cls: type[Any], values: dict[str, Any], section_name: str) 
         ) from exc
 
 
+def _check_type(value: Any, expected: str, section_name: str, key: str) -> Any:
+    # YAML gives real booleans for true/false. A quoted "false" is a string and
+    # would be truthy, so every field must hold exactly the declared type.
+    location = f"Settings value '{section_name}.{key}'"
+
+    if expected == "bool":
+        if not isinstance(value, bool):
+            raise SettingsError(f"{location} must be true or false, not {value!r}.")
+        return value
+
+    if expected == "int":
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise SettingsError(f"{location} must be a whole number, not {value!r}.")
+        return value
+
+    if expected == "float":
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise SettingsError(f"{location} must be a number, not {value!r}.")
+        return float(value)
+
+    if expected == "str":
+        if not isinstance(value, str):
+            raise SettingsError(f"{location} must be text, not {value!r}.")
+        return value
+
+    return value
+
+
+def _validate_ranges(settings: Settings) -> None:
+    safety = settings.safety
+
+    if not 1 <= safety.gesture_confirm_frames <= 30:
+        raise SettingsError("Settings value 'safety.gesture_confirm_frames' must be between 1 and 30.")
+
+    if safety.camera_timeout_seconds <= 0:
+        raise SettingsError("Settings value 'safety.camera_timeout_seconds' must be greater than 0.")
+
+
 def load_settings(path: str | Path = "config/settings.yaml") -> Settings:
     data = _read_yaml(Path(path))
 
-    return Settings(
+    settings = Settings(
         app=_build_dataclass(AppSettings, _section(data, "app"), "app"),
         runtime=_build_dataclass(RuntimeSettings, _section(data, "runtime"), "runtime"),
         camera=_build_dataclass(CameraSettings, _section(data, "camera"), "camera"),
@@ -310,3 +357,6 @@ def load_settings(path: str | Path = "config/settings.yaml") -> Settings:
         safety=_build_dataclass(SafetySettings, _section(data, "safety"), "safety"),
         logging=_build_dataclass(LoggingSettings, _section(data, "logging"), "logging"),
     )
+
+    _validate_ranges(settings)
+    return settings

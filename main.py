@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import argparse
 import sys
 from pathlib import Path
 
@@ -14,65 +13,42 @@ SRC_ROOT = PROJECT_ROOT / "src"
 if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
-from aegishand.camera.camera_stream import (
-    CameraStreamConfig,
-    CameraStreamError,
-    run_camera_preview,
+from aegishand.camera.camera_stream import CameraStreamError, run_camera_preview
+from aegishand.configuration.builders import (
+    build_air_canvas_config,
+    build_camera_config,
+    build_cursor_config,
+    build_event_logger,
+    build_hand_tracker_config,
+    build_profile_manager,
+    build_safety_manager,
+    build_system_controller_config,
 )
 from aegishand.configuration.settings_loader import Settings, SettingsError, load_settings
-from aegishand.control.mouse_controller import CursorControllerConfig, MouseController, MouseControllerError
-from aegishand.control.system_controller import (
-    SystemController,
-    SystemControllerConfig,
-    SystemControllerError,
-)
+from aegishand.control.mouse_controller import MouseController, MouseControllerError
+from aegishand.control.system_controller import SystemController, SystemControllerError
 from aegishand.diagnostics.app_logger import build_logger
-from aegishand.diagnostics.event_logger import DiagnosticEventLogger
-from aegishand.drawing.air_canvas import AirCanvas, AirCanvasConfig
+from aegishand.drawing.air_canvas import AirCanvas
 from aegishand.gestures.rule_based_recognizer import RuleBasedGestureRecognizer
 from aegishand.gestures.two_hand_recognizer import TwoHandGestureRecognizer
 from aegishand.modes.mode_manager import ModeManager
 from aegishand.profiles.profile_manager import ProfileError, ProfileManager
 from aegishand.runtime.gesture_runtime import run_gesture_runtime
 from aegishand.safety.cooldown import CooldownManager
-from aegishand.safety.safety_manager import SafetyManager
+from aegishand.startup import PERMISSION_PHRASE, ask_for_permission, parse_args
+from aegishand.ui.display import DisplayError
 from aegishand.ui.hud import ProfessionalHUD
-from aegishand.vision.hand_tracker import HandTrackerConfig, HandTrackerError
-
-
-PERMISSION_PHRASE = "ENABLE AEGISHAND CONTROL"
-
-
-def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        prog="AegisHand AI",
-        description="Secure webcam-based hand gesture control platform.",
-    )
-
-    parser.add_argument("--camera", action="store_true", help="Start the raw OpenCV webcam preview.")
-    parser.add_argument("--hands", action="store_true", help="Start hand tracking with HUD.")
-    parser.add_argument("--cursor", action="store_true", help="Start gesture action runtime in preview mode.")
-    parser.add_argument("--control", action="store_true", help="Allow real desktop control after explicit permission.")
-    parser.add_argument("--profile", default=None, help="Gesture profile to load from config/gestures.yaml.")
-
-    return parser.parse_args()
+from aegishand.vision.hand_tracker import HandTrackerError
 
 
 def show_startup_summary(settings: Settings, profile_manager: ProfileManager) -> None:
     console = Console()
-
-    mode_manager = ModeManager()
-    cooldown_manager = CooldownManager(default_seconds=settings.safety.action_cooldown_seconds)
-    safety_manager = SafetyManager(
-        safe_mode=settings.runtime.safe_mode,
-        require_permission=settings.runtime.require_control_permission,
-        control_enabled=settings.control.enabled_on_startup,
-    )
+    safety_manager = build_safety_manager(settings)
 
     console.print(
         Panel.fit(
             "[bold]AegisHand AI[/bold]\n"
-            "Secure real-time hand gesture control foundation is ready.",
+            "Configuration loaded. Desktop control stays off until you allow it.",
             border_style="green",
         )
     )
@@ -84,16 +60,17 @@ def show_startup_summary(settings: Settings, profile_manager: ProfileManager) ->
     status_table.add_row("Configuration", "Loaded")
     status_table.add_row("Active Profile", profile_manager.active_profile_name)
     status_table.add_row("Available Profiles", ", ".join(profile_manager.list_profiles()))
-    status_table.add_row("Logger", "Ready")
-    status_table.add_row("Active Mode", mode_manager.get_mode().value)
-    status_table.add_row("Cooldown", f"{cooldown_manager.default_seconds:.2f}s")
-    status_table.add_row("Safe Mode", str(safety_manager.safe_mode))
-    status_table.add_row("Control Permission", str(safety_manager.control_enabled))
-    status_table.add_row("Presentation Mode", "Available")
-    status_table.add_row("Air Drawing Mode", "Available")
-    status_table.add_row("Two-Hand Gestures", "Available")
-    status_table.add_row("Diagnostics", "Available")
-    status_table.add_row("Desktop Control", "Disabled by default")
+    status_table.add_row("Default Mode", profile_manager.active_profile.default_mode)
+    status_table.add_row("Action Cooldown", f"{settings.safety.action_cooldown_seconds:.2f}s")
+    status_table.add_row("Gesture Confirmation", f"{settings.safety.gesture_confirm_frames} frames")
+    status_table.add_row("Safe Mode", "On" if safety_manager.safe_mode else "Off")
+    status_table.add_row("Control Permission", "Required" if safety_manager.require_permission else "Not required")
+    status_table.add_row("PyAutoGUI Fail-safe", "On" if settings.safety.pyautogui_failsafe else "OFF")
+    status_table.add_row(
+        "Diagnostics Log",
+        settings.diagnostics.log_path if settings.diagnostics.enabled else "Off",
+    )
+    status_table.add_row("Desktop Control", "Off")
 
     console.print(status_table)
 
@@ -103,78 +80,19 @@ def show_startup_summary(settings: Settings, profile_manager: ProfileManager) ->
     )
 
 
-def build_camera_config(settings: Settings) -> CameraStreamConfig:
-    return CameraStreamConfig(
-        index=settings.camera.index,
-        width=settings.camera.width,
-        height=settings.camera.height,
-        fps_limit=settings.camera.fps_limit,
-    )
-
-
-def build_hand_tracker_config(settings: Settings) -> HandTrackerConfig:
-    return HandTrackerConfig(
-        max_hands=settings.tracking.max_hands,
-        min_detection_confidence=settings.tracking.min_detection_confidence,
-        min_tracking_confidence=settings.tracking.min_tracking_confidence,
-    )
-
-
-def build_cursor_config(settings: Settings) -> CursorControllerConfig:
-    return CursorControllerConfig(
-        screen_width=settings.control.screen_width,
-        screen_height=settings.control.screen_height,
-        smoothing_factor=settings.control.smoothing_factor,
-        dead_zone_pixels=settings.control.dead_zone_pixels,
-        edge_protection_pixels=settings.control.edge_protection_pixels,
-        mirror_cursor=settings.control.mirror_cursor,
-    )
-
-
-def build_system_controller_config(settings: Settings) -> SystemControllerConfig:
-    return SystemControllerConfig(
-        volume_step=settings.system_control.volume_step,
-        brightness_step=settings.system_control.brightness_step,
-        allow_media_keys=settings.system_control.allow_media_keys,
-        allow_brightness_control=settings.system_control.allow_brightness_control,
-    )
-
-
-def build_air_canvas_config(settings: Settings) -> AirCanvasConfig:
-    return AirCanvasConfig(
-        brush_radius=settings.drawing.brush_radius,
-        min_draw_distance=settings.drawing.min_draw_distance,
-        overlay_opacity=settings.drawing.overlay_opacity,
-    )
-
-
 def confirm_desktop_control(console: Console) -> bool:
     console.print("\n[bold red]Desktop control is about to be enabled.[/bold red]")
     console.print("AegisHand AI may move, click, drag, scroll, control slides, media, volume, or brightness.")
-    console.print("Air drawing remains local to the preview window.")
-    console.print("Use keyboard [bold]E[/bold] for emergency stop. Use [bold]Q[/bold] or [bold]ESC[/bold] to close.")
-    console.print("PyAutoGUI failsafe is enabled. Moving the mouse to a screen corner can stop control.")
+    console.print("Air drawing stays inside the preview window.")
+    console.print(
+        "Keys in the preview window: [bold]E[/bold] emergency stop, [bold]P[/bold] pause, "
+        "[bold]Q[/bold] or [bold]Esc[/bold] close."
+    )
+    console.print("PyAutoGUI fail-safe: moving the mouse into a screen corner stops control.")
     console.print(f"To continue, type exactly: [bold]{PERMISSION_PHRASE}[/bold]\n")
+    console.print("Permission phrase: ", end="")
 
-    typed = input("Permission phrase: ").strip()
-
-    return typed == PERMISSION_PHRASE
-
-
-def load_profile_manager(settings: Settings, requested_profile: str | None) -> ProfileManager:
-    active_profile = requested_profile or settings.profiles.default_profile
-
-    return ProfileManager.from_yaml(
-        path=settings.profiles.gestures_path,
-        active_profile=active_profile,
-    )
-
-
-def build_event_logger(settings: Settings) -> DiagnosticEventLogger:
-    return DiagnosticEventLogger(
-        enabled=settings.diagnostics.enabled,
-        log_path=settings.diagnostics.log_path,
-    )
+    return ask_for_permission()
 
 
 def main() -> int:
@@ -183,7 +101,7 @@ def main() -> int:
 
     try:
         settings = load_settings()
-        profile_manager = load_profile_manager(settings=settings, requested_profile=args.profile)
+        profile_manager = build_profile_manager(settings, requested_profile=args.profile)
     except (SettingsError, ProfileError) as exc:
         console.print(f"[bold red]Configuration error:[/bold red] {exc}")
         return 1
@@ -212,12 +130,8 @@ def main() -> int:
     mode_manager.set_mode(profile_manager.active_profile.default_mode)
 
     cooldown_manager = CooldownManager(default_seconds=settings.safety.action_cooldown_seconds)
-
-    safety_manager = SafetyManager(
-        safe_mode=settings.runtime.safe_mode,
-        require_permission=settings.runtime.require_control_permission,
-        control_enabled=settings.control.enabled_on_startup,
-    )
+    safety_manager = build_safety_manager(settings)
+    air_canvas_config = build_air_canvas_config(settings)
 
     try:
         if args.cursor:
@@ -244,15 +158,12 @@ def main() -> int:
             system_controller = SystemController(
                 config=build_system_controller_config(settings),
                 desktop_control_enabled=desktop_control_enabled,
+                pyautogui_failsafe=settings.safety.pyautogui_failsafe,
             )
 
-            air_canvas = AirCanvas(
-                config=build_air_canvas_config(settings),
-            ) if settings.drawing.enabled else None
-
-            console.print("\n[bold cyan]Starting AegisHand advanced runtime...[/bold cyan]")
+            console.print("\n[bold cyan]Starting AegisHand gesture runtime...[/bold cyan]")
             console.print(f"Active profile: [bold]{profile_manager.active_profile_name}[/bold]")
-            console.print("Keys: E emergency, P pause/resume, M mode, 5 presentation, 6 drawing, C clear canvas, Q close.\n")
+            console.print("Keys: E emergency stop, P pause/resume, M next mode, 1-7 pick mode, C clear canvas, Q close.\n")
 
             run_gesture_runtime(
                 camera_config=build_camera_config(settings),
@@ -266,9 +177,11 @@ def main() -> int:
                 hud=ProfessionalHUD(),
                 mouse_controller=mouse_controller,
                 system_controller=system_controller,
-                air_canvas=air_canvas,
+                air_canvas=AirCanvas(config=air_canvas_config) if settings.drawing.enabled else None,
                 event_logger=event_logger,
                 logger=logger,
+                gesture_confirm_frames=settings.safety.gesture_confirm_frames,
+                camera_timeout_seconds=settings.safety.camera_timeout_seconds,
             )
 
         elif args.hands:
@@ -287,9 +200,11 @@ def main() -> int:
                 hud=ProfessionalHUD(),
                 mouse_controller=None,
                 system_controller=None,
-                air_canvas=AirCanvas(config=build_air_canvas_config(settings)) if settings.drawing.enabled else None,
+                air_canvas=AirCanvas(config=air_canvas_config) if settings.drawing.enabled else None,
                 event_logger=event_logger,
                 logger=logger,
+                gesture_confirm_frames=settings.safety.gesture_confirm_frames,
+                camera_timeout_seconds=settings.safety.camera_timeout_seconds,
             )
 
         elif args.camera:
@@ -298,7 +213,13 @@ def main() -> int:
 
             run_camera_preview(config=build_camera_config(settings), logger=logger)
 
-    except (CameraStreamError, HandTrackerError, MouseControllerError, SystemControllerError) as exc:
+    except (
+        CameraStreamError,
+        DisplayError,
+        HandTrackerError,
+        MouseControllerError,
+        SystemControllerError,
+    ) as exc:
         logger.error("Runtime error: %s", exc)
         event_logger.log("runtime_error", "Runtime error occurred.", error=str(exc))
         console.print(f"[bold red]Runtime error:[/bold red] {exc}")
