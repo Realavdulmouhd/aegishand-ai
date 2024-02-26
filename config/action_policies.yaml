@@ -1,25 +1,17 @@
+# Risk level per action: low, medium or high. Unlisted actions are low.
+# While runtime.safe_mode is true, actions marked high are blocked.
 actions:
   left_click:
     risk: low
-    cooldown_ms: 400
-    requires_confirmation: false
 
   right_click:
     risk: low
-    cooldown_ms: 600
-    requires_confirmation: false
 
   drag:
     risk: medium
-    cooldown_ms: 1000
-    requires_confirmation: false
 
-  next_slide:
+  presentation_next:
     risk: low
-    cooldown_ms: 700
-    requires_confirmation: false
 
   pause_control:
     risk: low
-    cooldown_ms: 300
-    requires_confirmation: false

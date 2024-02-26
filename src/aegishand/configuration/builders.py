@@ -9,8 +9,11 @@ from aegishand.control.system_controller import SystemControllerConfig
 from aegishand.diagnostics.event_logger import DiagnosticEventLogger
 from aegishand.drawing.air_canvas import AirCanvasConfig
 from aegishand.profiles.profile_manager import ProfileManager
+from aegishand.safety.action_policy import ActionPolicy
 from aegishand.safety.safety_manager import SafetyManager
 from aegishand.vision.hand_tracker import HandTrackerConfig
+
+ACTION_POLICY_PATH = "config/action_policies.yaml"
 
 
 def build_camera_config(settings: Settings) -> CameraStreamConfig:
@@ -83,3 +86,7 @@ def build_event_logger(settings: Settings) -> DiagnosticEventLogger:
         enabled=settings.diagnostics.enabled,
         log_path=settings.diagnostics.log_path,
     )
+
+
+def build_action_policy(path: str = ACTION_POLICY_PATH) -> ActionPolicy:
+    return ActionPolicy.from_yaml(path)

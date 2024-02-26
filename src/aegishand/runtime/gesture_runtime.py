@@ -15,6 +15,7 @@ from aegishand.gestures.gesture_gate import GestureGate
 from aegishand.gestures.gesture_types import RecognizedGesture
 from aegishand.modes.mode_manager import ModeManager
 from aegishand.profiles.profile_manager import ProfileManager
+from aegishand.safety.action_policy import ActionPolicy
 from aegishand.safety.cooldown import CooldownManager
 from aegishand.safety.safety_manager import SafetyManager
 from aegishand.ui.display import KEY_ESCAPE, NO_KEY, Display, OpenCVDisplay
@@ -82,6 +83,7 @@ class GestureSession:
         event_logger: EventLogger | None = None,
         logger: Logger | None = None,
         gesture_confirm_frames: int = 3,
+        action_policy: ActionPolicy | None = None,
     ) -> None:
         self.mode_manager = mode_manager
         self.profile_manager = profile_manager
@@ -102,6 +104,7 @@ class GestureSession:
             cooldown_manager=cooldown_manager,
             mouse_controller=mouse_controller,
             system_controller=system_controller,
+            action_policy=action_policy,
         )
 
         self.gate = GestureGate(confirm_frames=gesture_confirm_frames)
@@ -369,6 +372,7 @@ def run_gesture_runtime(
     logger: Logger | None = None,
     gesture_confirm_frames: int = 3,
     camera_timeout_seconds: float = DEFAULT_CAMERA_TIMEOUT_SECONDS,
+    action_policy: ActionPolicy | None = None,
 ) -> None:
     display = OpenCVDisplay(WINDOW_TITLE)
 
@@ -386,6 +390,7 @@ def run_gesture_runtime(
         event_logger=event_logger,
         logger=logger,
         gesture_confirm_frames=gesture_confirm_frames,
+        action_policy=action_policy,
     )
 
     if event_logger:

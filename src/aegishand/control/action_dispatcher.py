@@ -3,39 +3,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from aegishand.control.actions import ONCE_PER_HOLD_ACTIONS
 from aegishand.control.mouse_controller import CursorPosition
 from aegishand.control.system_controller import SystemActionResult
 from aegishand.gestures.gesture_types import GestureType, RecognizedGesture
 from aegishand.modes.mode_manager import ModeManager
 from aegishand.profiles.profile_manager import STOP_GESTURE_DEFAULTS, ProfileManager
+from aegishand.safety.action_policy import ActionPolicy
 from aegishand.safety.cooldown import CooldownManager
 from aegishand.safety.safety_manager import SafetyManager
 from aegishand.vision.landmark_utils import NormalizedLandmark, get_landmark
-
-
-# Actions that should happen once per gesture hold. Holding the gesture does
-# not repeat them; the user has to change gesture first.
-ONCE_PER_HOLD_ACTIONS = frozenset(
-    {
-        "left_click",
-        "right_click",
-        "play_pause",
-        "next_track",
-        "previous_track",
-        "mute",
-        "presentation_start",
-        "presentation_next",
-        "presentation_previous",
-        "presentation_blank",
-        "presentation_unblank",
-        "presentation_zoom_in",
-        "presentation_zoom_out",
-        "security_lock",
-        "security_pause",
-        "security_resume",
-        "clear_canvas",
-    }
-)
 
 
 class HandLike(Protocol):
@@ -287,6 +264,7 @@ class ActionDispatcher:
         mouse_controller: MouseControlPort | None = None,
         system_controller: SystemControlPort | None = None,
         config: ActionDispatcherConfig | None = None,
+        action_policy: ActionPolicy | None = None,
         desktop_control_enabled: bool | None = None,
         logger: Any | None = None,
         **_: Any,
@@ -306,6 +284,7 @@ class ActionDispatcher:
         self.system = system_controller
         self.system_controller = system_controller
         self.config = config or ActionDispatcherConfig()
+        self.action_policy = action_policy or ActionPolicy.empty()
         self.catalog = ActionCatalog.build_default()
         self.logger = logger
 
@@ -1185,6 +1164,8 @@ class ActionDispatcher:
         return cooldown_seconds
 
     def _can_execute(self, action_name: str, is_dangerous: bool = False) -> bool:
+        is_dangerous = is_dangerous or self.action_policy.is_high_risk(action_name)
+
         can_execute_action = getattr(self.safety_manager, "can_execute_action", None)
 
         if not callable(can_execute_action):

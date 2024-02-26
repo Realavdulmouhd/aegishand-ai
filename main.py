@@ -15,6 +15,7 @@ if str(SRC_ROOT) not in sys.path:
 
 from aegishand.camera.camera_stream import CameraStreamError, run_camera_preview
 from aegishand.configuration.builders import (
+    build_action_policy,
     build_air_canvas_config,
     build_camera_config,
     build_cursor_config,
@@ -34,6 +35,7 @@ from aegishand.gestures.two_hand_recognizer import TwoHandGestureRecognizer
 from aegishand.modes.mode_manager import ModeManager
 from aegishand.profiles.profile_manager import ProfileError, ProfileManager
 from aegishand.runtime.gesture_runtime import run_gesture_runtime
+from aegishand.safety.action_policy import ActionPolicyError
 from aegishand.safety.cooldown import CooldownManager
 from aegishand.startup import PERMISSION_PHRASE, ask_for_permission, parse_args
 from aegishand.ui.display import DisplayError
@@ -63,7 +65,7 @@ def show_startup_summary(settings: Settings, profile_manager: ProfileManager) ->
     status_table.add_row("Default Mode", profile_manager.active_profile.default_mode)
     status_table.add_row("Action Cooldown", f"{settings.safety.action_cooldown_seconds:.2f}s")
     status_table.add_row("Gesture Confirmation", f"{settings.safety.gesture_confirm_frames} frames")
-    status_table.add_row("Safe Mode", "On" if safety_manager.safe_mode else "Off")
+    status_table.add_row("Safe Mode", "On (blocks actions marked high risk)" if safety_manager.safe_mode else "Off")
     status_table.add_row("Control Permission", "Required" if safety_manager.require_permission else "Not required")
     status_table.add_row("PyAutoGUI Fail-safe", "On" if settings.safety.pyautogui_failsafe else "OFF")
     status_table.add_row(
@@ -102,7 +104,8 @@ def main() -> int:
     try:
         settings = load_settings()
         profile_manager = build_profile_manager(settings, requested_profile=args.profile)
-    except (SettingsError, ProfileError) as exc:
+        action_policy = build_action_policy()
+    except (SettingsError, ProfileError, ActionPolicyError) as exc:
         console.print(f"[bold red]Configuration error:[/bold red] {exc}")
         return 1
 
@@ -182,6 +185,7 @@ def main() -> int:
                 logger=logger,
                 gesture_confirm_frames=settings.safety.gesture_confirm_frames,
                 camera_timeout_seconds=settings.safety.camera_timeout_seconds,
+                action_policy=action_policy,
             )
 
         elif args.hands:
@@ -205,6 +209,7 @@ def main() -> int:
                 logger=logger,
                 gesture_confirm_frames=settings.safety.gesture_confirm_frames,
                 camera_timeout_seconds=settings.safety.camera_timeout_seconds,
+                action_policy=action_policy,
             )
 
         elif args.camera:

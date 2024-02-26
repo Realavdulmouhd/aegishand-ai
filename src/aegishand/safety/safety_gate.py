@@ -11,9 +11,10 @@ class SafetyGate:
     def __init__(
         self,
         context: SessionContext,
+        policy: ActionPolicy | None = None,
     ) -> None:
         self.context = context
-        self.policy_engine = ActionPolicy()
+        self.policy = policy or ActionPolicy.from_yaml("config/action_policies.yaml")
 
     def evaluate(
         self,
@@ -37,18 +38,8 @@ class SafetyGate:
                 risk_level=RiskLevel.BLOCKED,
             )
 
-        policy = self.policy_engine.get_policy(
-            intent.intent.value
-        )
-
         return SafetyDecision(
             allowed=True,
             reason="Action approved",
-            risk_level=RiskLevel(
-                policy.get("risk", "low")
-            ),
-            cooldown_remaining_ms=policy.get(
-                "cooldown_ms",
-                0,
-            ),
+            risk_level=RiskLevel(self.policy.risk_of(intent.intent.value)),
         )

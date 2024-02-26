@@ -321,3 +321,29 @@ def test_low_confidence_first_frame_does_not_use_up_the_hold() -> None:
     dispatcher.dispatch(gesture=RecognizedGesture(GestureType.PEACE, confidence=0.90), hand=make_hand())
 
     assert mouse.left_clicks == 1
+
+
+def _dispatcher_with_policy(safe_mode: bool):
+    from aegishand.safety.action_policy import ActionPolicy
+
+    dispatcher, mouse, _, safety, _ = make_dispatcher()
+    safety.safe_mode = safe_mode
+    dispatcher.action_policy = ActionPolicy({"left_click": "high"})
+    return dispatcher, mouse
+
+
+def test_safe_mode_blocks_high_risk_action() -> None:
+    dispatcher, mouse = _dispatcher_with_policy(safe_mode=True)
+
+    result = dispatcher.dispatch(gesture=RecognizedGesture(GestureType.PEACE, confidence=0.90), hand=make_hand())
+
+    assert mouse.left_clicks == 0
+    assert "safe mode" in result.message.lower()
+
+
+def test_high_risk_action_runs_when_safe_mode_is_off() -> None:
+    dispatcher, mouse = _dispatcher_with_policy(safe_mode=False)
+
+    dispatcher.dispatch(gesture=RecognizedGesture(GestureType.PEACE, confidence=0.90), hand=make_hand())
+
+    assert mouse.left_clicks == 1
