@@ -166,7 +166,9 @@ def main() -> int:
 
             console.print("\n[bold cyan]Starting AegisHand gesture runtime...[/bold cyan]")
             console.print(f"Active profile: [bold]{profile_manager.active_profile_name}[/bold]")
-            console.print("Keys: E emergency stop, P pause/resume, M next mode, 1-7 pick mode, C clear canvas, Q close.\n")
+            console.print(
+                "Keys: E emergency stop, P pause/resume, M next mode, 1-7 pick mode, C clear canvas, Q close.\n"
+            )
 
             run_gesture_runtime(
                 camera_config=build_camera_config(settings),

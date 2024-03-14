@@ -8,7 +8,7 @@ from typing import Any
 try:
     import cv2
 except ImportError:  # pragma: no cover
-    cv2 = None
+    cv2 = None  # type: ignore[assignment]
 
 try:
     import mediapipe as mp

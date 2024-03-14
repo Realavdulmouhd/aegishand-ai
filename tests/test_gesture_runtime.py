@@ -1,6 +1,15 @@
 from __future__ import annotations
 
 import pytest
+
+from aegishand.camera.camera_stream import CameraStreamError
+from aegishand.drawing.air_canvas import AirCanvas
+from aegishand.gestures.gesture_types import GestureType
+from aegishand.modes.mode_manager import ModeManager
+from aegishand.profiles.profile_manager import ProfileManager
+from aegishand.runtime.gesture_runtime import GestureSession, run_session_loop
+from aegishand.safety.cooldown import CooldownManager
+from aegishand.safety.safety_manager import SafetyManager
 from fakes import (
     FakeCamera,
     FakeClock,
@@ -13,15 +22,6 @@ from fakes import (
     ScriptedRecognizer,
     make_frame,
 )
-
-from aegishand.camera.camera_stream import CameraStreamError
-from aegishand.drawing.air_canvas import AirCanvas
-from aegishand.gestures.gesture_types import GestureType
-from aegishand.modes.mode_manager import ModeManager
-from aegishand.profiles.profile_manager import ProfileManager
-from aegishand.runtime.gesture_runtime import GestureSession, run_session_loop
-from aegishand.safety.cooldown import CooldownManager
-from aegishand.safety.safety_manager import SafetyManager
 
 NO_KEY = -1
 
@@ -100,17 +100,8 @@ def test_crash_inside_loop_still_releases_drag() -> None:
     mouse = FakeMouse()
     session, _, _ = make_session([GestureType.PINCH], mouse=mouse)
     camera = FakeCamera([make_frame(), make_frame()])
-    tracker = FakeTracker()
+    tracker = FakeTracker(fail_after=1)
     display = FakeDisplay([NO_KEY, NO_KEY])
-
-    def fail_after_first(image: object) -> object:
-        tracker.process_frame = _raise  # type: ignore[method-assign]
-        return FakeTracker().process_frame(image)
-
-    def _raise(image: object) -> object:
-        raise RuntimeError("tracker failure")
-
-    tracker.process_frame = fail_after_first  # type: ignore[method-assign]
 
     with pytest.raises(RuntimeError):
         run_session_loop(session, camera, tracker, display, clock=FakeClock(step=0.0))

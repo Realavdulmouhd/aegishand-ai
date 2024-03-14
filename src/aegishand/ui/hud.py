@@ -6,7 +6,7 @@ from typing import Any
 try:
     import cv2
 except ImportError:  # pragma: no cover
-    cv2 = None
+    cv2 = None  # type: ignore[assignment]
 
 from aegishand.vision.hand_tracker import HandTrackingResult
 from aegishand.vision.landmark_utils import (
@@ -33,6 +33,7 @@ class HUDStatus:
     cursor_position: tuple[int, int] | None
     warning: str
     diagnostics_enabled: bool
+    mode_hint: str = ""
 
 
 class ProfessionalHUD:
@@ -254,19 +255,7 @@ class ProfessionalHUD:
     ) -> None:
         height, width = frame.shape[:2]
 
-        mode = status.active_mode.strip().lower()
-
-        hints = {
-            "mouse": "Mouse mode: index move | peace click | three fingers right click | pinch drag | palm scroll",
-            "scroll": "Scroll mode: open palm scroll | fist pause | two-hand lock emergency pause",
-            "media": "Media mode: palm play/pause | peace next | three fingers previous | pinch mute",
-            "volume": "Volume mode: index volume up | peace volume down | three fingers brightness up | palm brightness down",
-            "presentation": "Presentation mode: index next | peace previous | palm start | three fingers blank | pinch unblank | two hands zoom",
-            "drawing": "Drawing mode: index finger draws | open palm clears canvas | C clears canvas | fist pauses",
-            "developer_demo": "Developer demo: safe mixed mode for showing architecture without aggressive control",
-        }
-
-        hint = hints.get(mode, "Mode hint unavailable.")
+        hint = status.mode_hint
 
         box_left = 16
         box_right = width - 16

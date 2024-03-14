@@ -5,7 +5,7 @@ from typing import Any, Protocol
 try:
     import cv2
 except ImportError:  # pragma: no cover
-    cv2 = None
+    cv2 = None  # type: ignore[assignment]
 
 
 NO_KEY = -1

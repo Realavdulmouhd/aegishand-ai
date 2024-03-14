@@ -37,13 +37,12 @@ class IntentResolver:
                     mode=current_mode,
                 )
 
-        if current_mode == "presentation":
-            if gesture_name == "swipe_right":
-                return ResolvedIntent(
-                    intent=IntentType.NEXT_SLIDE,
-                    confidence=gesture.confidence,
-                    source_gesture=gesture_name,
-                    mode=current_mode,
-                )
+        if current_mode == "presentation" and gesture_name == "swipe_right":
+            return ResolvedIntent(
+                intent=IntentType.NEXT_SLIDE,
+                confidence=gesture.confidence,
+                source_gesture=gesture_name,
+                mode=current_mode,
+            )
 
         return None

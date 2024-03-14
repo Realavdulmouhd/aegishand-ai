@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from math import sqrt
-from typing import Any, Iterable, Protocol
+from typing import Any, Protocol
 
 import numpy as np
 
@@ -129,7 +130,7 @@ class HandFeatureExtractor:
         hand_or_landmarks: HandLike | Iterable[NormalizedLandmark],
     ) -> tuple[NormalizedLandmark, ...]:
         if hasattr(hand_or_landmarks, "landmarks"):
-            raw_landmarks = getattr(hand_or_landmarks, "landmarks")
+            raw_landmarks = hand_or_landmarks.landmarks
         else:
             raw_landmarks = hand_or_landmarks
 

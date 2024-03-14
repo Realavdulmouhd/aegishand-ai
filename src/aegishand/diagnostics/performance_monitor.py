@@ -9,7 +9,7 @@ class PerformanceMonitor:
         self,
         history_size: int = 120,
     ) -> None:
-        self.frame_times = deque(maxlen=history_size)
+        self.frame_times: deque[float] = deque(maxlen=history_size)
 
     def add_frame_time(
         self,

@@ -9,7 +9,7 @@ import numpy as np
 try:
     import cv2
 except ImportError:  # pragma: no cover
-    cv2 = None
+    cv2 = None  # type: ignore[assignment]
 
 from aegishand.vision.landmark_utils import NormalizedLandmark, landmark_to_pixel
 
@@ -67,6 +67,8 @@ class AirCanvas:
             return DrawingStatus(False, self._point_count, "OpenCV is not available.")
 
         self.ensure_size(frame_width=frame_width, frame_height=frame_height)
+        canvas = self._canvas
+        assert canvas is not None
 
         point = landmark_to_pixel(
             landmark=landmark,
@@ -79,14 +81,14 @@ class AirCanvas:
         if self._last_point is None:
             self._last_point = current
             self._point_count += 1
-            cv2.circle(self._canvas, current, self.config.brush_radius, (80, 220, 255), -1)
+            cv2.circle(canvas, current, self.config.brush_radius, (80, 220, 255), -1)
             return DrawingStatus(True, self._point_count, "Drawing started.")
 
         if _distance(current, self._last_point) < self.config.min_draw_distance:
             return DrawingStatus(True, self._point_count, "Drawing point held.")
 
         cv2.line(
-            self._canvas,
+            canvas,
             self._last_point,
             current,
             (80, 220, 255),

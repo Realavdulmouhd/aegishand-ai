@@ -2,7 +2,6 @@ from pathlib import Path
 
 from aegishand.configuration.settings_loader import load_settings
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 

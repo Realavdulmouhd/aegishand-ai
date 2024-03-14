@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import yaml
 from pathlib import Path
+
+import yaml
 
 
 class UserCalibration:
@@ -13,7 +14,7 @@ class UserCalibration:
             calibration_path
         )
 
-        with open(self.calibration_path, "r") as file:
+        with open(self.calibration_path) as file:
             self.data = yaml.safe_load(file)
 
     def dominant_hand(self) -> str:

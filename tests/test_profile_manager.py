@@ -96,3 +96,22 @@ def test_profile_mapping_overrides_stop_gesture_default() -> None:
     )
 
     assert manager.resolve_action(mode="drawing", gesture="two_hand_lock") == "clear_canvas"
+
+
+def test_mode_hint_lists_only_mapped_gestures() -> None:
+    manager = ProfileManager.from_yaml(path=Path("config/gestures.yaml"), active_profile="accessibility")
+
+    hint = manager.active_profile.describe_mode("mouse")
+
+    assert hint.startswith("Mouse mode:")
+    assert "index point: move cursor" in hint
+    assert "click" not in hint
+
+
+def test_mode_hint_for_unmapped_mode_says_so() -> None:
+    manager = ProfileManager.from_yaml(path=Path("config/gestures.yaml"), active_profile="accessibility")
+
+    hint = manager.active_profile.describe_mode("volume")
+
+    assert "no gestures" in hint.lower()
+    assert "fist pauses" in hint.lower()

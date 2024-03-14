@@ -2,15 +2,15 @@ from __future__ import annotations
 
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from logging import Logger
-from collections.abc import Callable
 from typing import Any
 
 try:
     import cv2
 except ImportError:  # pragma: no cover
-    cv2 = None
+    cv2 = None  # type: ignore[assignment]
 
 from aegishand.ui.display import KEY_ESCAPE, OpenCVDisplay
 

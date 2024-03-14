@@ -35,6 +35,21 @@ class GestureProfile:
         selected_mode = str(mode).strip().lower()
         return dict(self.modes.get(selected_mode, {}))
 
+    def describe_mode(self, mode: str) -> str:
+        """One line for the HUD: which gesture does what in this mode."""
+        selected_mode = str(mode).strip().lower()
+        title = selected_mode.replace("_", " ").capitalize()
+        actions = self.get_actions_for_mode(selected_mode)
+
+        if not actions:
+            return f"{title} mode: no gestures mapped in this profile. Fist pauses."
+
+        parts = [
+            f"{gesture.replace('_', ' ')}: {action.replace('_', ' ')}"
+            for gesture, action in actions.items()
+        ]
+        return f"{title} mode: " + " | ".join(parts)
+
     def resolve_action(self, mode: str, gesture_name: str) -> str:
         selected_mode = str(mode).strip().lower()
         selected_gesture = str(gesture_name).strip().lower()

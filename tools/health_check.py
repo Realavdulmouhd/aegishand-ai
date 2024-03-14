@@ -15,7 +15,6 @@ if str(SRC_ROOT) not in sys.path:
 from aegishand.configuration.settings_loader import SettingsError, load_settings
 from aegishand.profiles.profile_manager import ProfileError, ProfileManager
 
-
 CORE_REQUIRED_PATHS = (
     "main.py",
     "requirements.txt",

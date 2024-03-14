@@ -290,6 +290,7 @@ class GestureSession:
             cursor_position=(cursor.x, cursor.y) if cursor is not None else None,
             warning=warning,
             diagnostics_enabled=self.event_logger is not None and self.event_logger.enabled,
+            mode_hint=self.profile_manager.active_profile.describe_mode(self._mode()),
         )
 
     def _mode(self) -> str:

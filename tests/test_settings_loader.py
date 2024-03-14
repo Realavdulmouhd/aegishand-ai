@@ -1,6 +1,8 @@
 from pathlib import Path
 
-from aegishand.configuration.settings_loader import load_settings
+import pytest
+
+from aegishand.configuration.settings_loader import SettingsError, load_settings
 
 
 def test_settings_loader_reads_main_config() -> None:
@@ -13,10 +15,6 @@ def test_settings_loader_reads_main_config() -> None:
     assert settings.control.enabled_on_startup is False
     assert settings.system_control.volume_step > 0
     assert settings.profiles.default_profile == "default"
-
-import pytest
-
-from aegishand.configuration.settings_loader import SettingsError
 
 
 def _write(tmp_path: Path, text: str) -> Path:

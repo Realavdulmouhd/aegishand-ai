@@ -5,21 +5,55 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "aegishand-ai"
 version = "0.1.0"
-description = "Secure AI-powered hand gesture control system."
+description = "Webcam hand-gesture control of the desktop, gated by explicit permission and safety checks."
+readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "PyYAML",
     "rich",
+    "numpy<2",
+    "protobuf<5",
+    "opencv-contrib-python==4.11.0.86",
+    "mediapipe==0.10.21",
+    "pyautogui",
+    "screen-brightness-control",
 ]
 
 [project.optional-dependencies]
+ml = [
+    "scikit-learn",
+    "joblib",
+]
 dev = [
     "pytest",
+    "ruff",
+    "mypy",
 ]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
-[tool.pytest.ini_options]
-pythonpath = ["src"]
-testpaths = ["tests"]
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM"]
+# UP042: moving str-based enums to StrEnum changes str() output.
+# SIM108: ternaries are not always clearer.
+ignore = ["UP042", "SIM108"]
+
+[tool.ruff.lint.per-file-ignores]
+# These scripts add src/ to sys.path before importing the package.
+"main.py" = ["E402"]
+"tools/health_check.py" = ["E402"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["aegishand"]
+
+[tool.mypy]
+python_version = "3.11"
+mypy_path = "src"
+ignore_missing_imports = true
+warn_unused_ignores = true

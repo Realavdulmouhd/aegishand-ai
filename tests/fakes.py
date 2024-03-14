@@ -95,13 +95,15 @@ class FakeCamera:
 
 
 class FakeTracker:
-    def __init__(self, hands: tuple[Any, ...] = (FakeHand(),), error: Exception | None = None) -> None:
+    def __init__(self, hands: tuple[Any, ...] = (FakeHand(),), fail_after: int | None = None) -> None:
         self.hands = hands
-        self.error = error
+        self.fail_after = fail_after
+        self.calls = 0
 
     def process_frame(self, image: Any) -> HandTrackingResult:
-        if self.error is not None:
-            raise self.error
+        self.calls += 1
+        if self.fail_after is not None and self.calls > self.fail_after:
+            raise RuntimeError("tracker failure")
         return HandTrackingResult(hands=self.hands, frame_width=640, frame_height=480, timestamp=0.0)
 
 
