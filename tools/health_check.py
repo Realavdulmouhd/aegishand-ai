@@ -14,12 +14,14 @@ if str(SRC_ROOT) not in sys.path:
 
 from aegishand.configuration.settings_loader import SettingsError, load_settings
 from aegishand.profiles.profile_manager import ProfileError, ProfileManager
+from aegishand.safety.action_policy import ActionPolicy, ActionPolicyError
 
 CORE_REQUIRED_PATHS = (
     "main.py",
     "requirements.txt",
     "config/settings.yaml",
     "config/gestures.yaml",
+    "config/action_policies.yaml",
     "src/aegishand",
     "src/aegishand/camera/camera_stream.py",
     "src/aegishand/vision/hand_tracker.py",
@@ -36,7 +38,6 @@ CORE_REQUIRED_PATHS = (
 
 OPTIONAL_ADVANCED_PATHS = (
     "src/aegishand/gestures/ml_recognizer.py",
-    "src/aegishand/dashboard/control_panel.py",
     "src/aegishand/drawing/air_canvas.py",
     "src/aegishand/diagnostics/event_logger.py",
 )
@@ -92,15 +93,17 @@ def main() -> int:
             table.add_row("gesture profiles", f"Failed: {exc}")
             passed = False
 
-    for folder_name in ("logs", "data", "models"):
-        folder = PROJECT_ROOT / folder_name
-        folder.mkdir(exist_ok=True)
-        table.add_row(f"{folder_name}/", "Ready")
+    try:
+        ActionPolicy.from_yaml(PROJECT_ROOT / "config/action_policies.yaml")
+        table.add_row("action policies", "Loaded")
+    except ActionPolicyError as exc:
+        table.add_row("action policies", f"Failed: {exc}")
+        passed = False
 
     console.print(table)
 
     if passed:
-        console.print("[bold green]Health check passed. Project foundation is ready.[/bold green]")
+        console.print("[bold green]Health check passed. Files and configuration are in place.[/bold green]")
         return 0
 
     console.print("[bold red]Health check failed. Fix the missing or invalid parts above.[/bold red]")
