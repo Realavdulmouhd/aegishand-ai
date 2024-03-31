@@ -1,13 +1,19 @@
 from __future__ import annotations
 
 import logging
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
+
+MAX_LOG_BYTES = 1_000_000
+LOG_BACKUP_COUNT = 3
 
 
 def build_logger(name: str, level: str = "INFO", file_path: str | None = None) -> logging.Logger:
     logger = logging.getLogger(name)
     logger.setLevel(_parse_level(level))
-    logger.handlers.clear()
+    for handler in list(logger.handlers):
+        handler.close()
+        logger.removeHandler(handler)
     logger.propagate = False
 
     formatter = logging.Formatter(
@@ -23,7 +29,12 @@ def build_logger(name: str, level: str = "INFO", file_path: str | None = None) -
         path = Path(file_path)
         path.parent.mkdir(parents=True, exist_ok=True)
 
-        file_handler = logging.FileHandler(path, encoding="utf-8")
+        file_handler = RotatingFileHandler(
+            path,
+            maxBytes=MAX_LOG_BYTES,
+            backupCount=LOG_BACKUP_COUNT,
+            encoding="utf-8",
+        )
         file_handler.setFormatter(formatter)
         logger.addHandler(file_handler)
 
