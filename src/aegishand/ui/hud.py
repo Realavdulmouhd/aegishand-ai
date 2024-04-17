@@ -191,7 +191,7 @@ class ProfessionalHUD:
 
         self._put_text(
             frame,
-            "AegisHand AI | Professional Control HUD",
+            "AegisHand AI | Control HUD",
             30,
             48,
             0.72,

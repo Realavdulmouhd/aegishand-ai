@@ -1,6 +1,4 @@
 """
-Runtime loops for AegisHand AI.
-
-Runtime modules connect camera, vision, gestures, HUD, safety, and control
-without mixing those responsibilities inside main.py.
+The per-frame session and main loop that connect camera, vision, gestures,
+safety, control and the HUD.
 """

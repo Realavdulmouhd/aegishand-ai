@@ -21,12 +21,11 @@ class MLRecognizerConfig:
 
 class MLGestureRecognizer:
     """
-    Optional ML recognizer wrapper.
+    Optional classifier for landmark features.
 
-    This class is intentionally safe:
-    - It does not require a trained model to exist.
-    - It does not store camera frames.
-    - If no model is available, it returns UNKNOWN instead of crashing.
+    Returns UNKNOWN when no model file exists and never stores camera frames.
+    Models are loaded with joblib, which can run code from the file, so load
+    only models you trained yourself.
     """
 
     def __init__(

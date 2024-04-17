@@ -1,8 +1,8 @@
 """
 AegisHand AI.
 
-A secure hand gesture control platform built around intentional control,
-clear safety boundaries, and local-first computer vision.
+Webcam hand-gesture control of the desktop. Every action passes permission
+and safety checks, and camera processing stays on the local machine.
 """
 
 __app_name__ = "AegisHand AI"

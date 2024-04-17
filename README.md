@@ -6,9 +6,9 @@ I began working on AegisHand AI in 2024 while studying cybersecurity at Bayero U
 
 The first challenge was recognizing hand movements. The harder problem came afterward. A camera can misread a gesture, a hand can briefly leave the frame, and a single unintended click can be enough to ruin the experience. I became more interested in the decisions between recognition and execution than in adding another flashy gesture.
 
-That is what AegisHand AI is about today: **hand-based computer interaction built around user permission, predictable behavior, and visible safety decisions.**
+That is what AegisHand AI is about today: hand-based computer interaction built around user permission, predictable behavior and visible safety decisions.
 
-The work continued as my academic path moved beyond BUK and I pursued software engineering studies abroad. I have kept developing it as a practical meeting point between computer vision, cybersecurity, accessibility, and human-computer interaction.
+The work continued as my academic path moved beyond BUK and I pursued software engineering studies abroad. I have kept developing it where computer vision, cybersecurity, accessibility and human-computer interaction meet.
 
 ## The idea that changed the project
 
@@ -16,43 +16,58 @@ A basic gesture controller asks: *Which gesture should perform a click?*
 
 AegisHand AI asks a different question: *When is there enough evidence that the user intends to click, and should the computer allow it?*
 
-The existing application combines hand tracking, gesture recognition, profiles, mode-aware desktop commands, and safety controls. A newer interaction engine is being developed to formalize this further:
+## How a gesture becomes an action
+
+This is the path the running application takes today, frame by frame:
 
 ```text
-Camera frame
+Camera frame                      camera/camera_stream.py
     |
-Hand landmarks
+Hand landmarks (MediaPipe)        vision/hand_tracker.py
     |
-Gesture observation
+Gesture for this frame            gestures/rule_based_recognizer.py, two_hand_recognizer.py
     |
-Temporal validation
+Confirmed over several frames     gestures/gesture_gate.py
     |
-Intent proposal
+Action from the active profile    profiles/profile_manager.py, config/gestures.yaml
     |
-Safety policy
+Confidence, once-per-hold rule,   control/action_dispatcher.py
+safety checks, cooldown           safety/safety_manager.py, config/action_policies.yaml
     |
-Permission-aware execution
+Desktop action or preview         control/mouse_controller.py, system_controller.py
     |
-Audit event and visible feedback
+Event log and HUD                 diagnostics/event_logger.py, ui/hud.py
 ```
 
-The full intent-first pipeline is an ongoing architectural upgrade. Some modules exist independently, but they should not be described as enforcing the live desktop path until integration and tests prove it.
+`runtime/gesture_runtime.py` ties these together. Each step can say no:
+
+- A new gesture must be seen in 3 consecutive frames before it can act (`safety.gesture_confirm_frames`). Losing the hand, a fist and the two-hand lock take effect on the first frame, because they only stop or pause.
+- A gesture does only what the active profile maps for the current mode. An unmapped gesture does nothing, except that a fist pauses and the two-hand lock pauses even in a mode the profile leaves out.
+- Clicks, media keys, slide controls and security actions fire once per gesture hold. Holding the gesture does not repeat them. Volume and brightness steps repeat under a cooldown.
+- The safety manager blocks every action after an emergency stop, every desktop action until permission is granted, and, in safe mode, any action marked `risk: high` in `config/action_policies.yaml`. No action is marked high by default.
+- PyAutoGUI is imported only after you start with `--cursor --control` and type the permission phrase. Without that, cursor targets and actions are only previewed.
+
+A held mouse button is released when the hand leaves the frame, the camera stops sending frames, you change mode, pause, trigger the emergency stop, close the window or the loop fails with an error.
+
+These rules are checked by automated tests with simulated hands, cameras and controllers. They have not been measured on real hardware; see [What the tests do not show](#what-the-tests-do-not-show).
+
+A separate set of modules under `core/`, `intent/`, `interaction/`, `sandbox/` and `calibration/`, plus `safety/safety_gate.py` and `gestures/gesture_stabilizer.py`, sketches a more formal intent-first design. They have their own tests but are not on the live path above.
 
 ## What is in the codebase
 
 | Area | Current implementation |
 | --- | --- |
 | Vision | OpenCV webcam capture and MediaPipe hand landmarks |
-| Recognition | Rule-based hand gestures, optional trained landmark classifier |
+| Recognition | Rule-based single-hand and two-hand gestures; a landmark feature extractor and an optional classifier wrapper (not wired into the runtime) |
 | Interaction | Cursor movement, clicks, drag, scroll, modes and profiles |
-| System controls | Media keys, volume, supported brightness controls, presentation shortcuts |
+| System controls | Media keys, volume, supported brightness controls, presentation shortcuts, workstation lock (Windows, macOS) |
 | Visual tools | Hand skeleton HUD, local air drawing |
-| Safety | Explicit desktop-control permission, pause, emergency stop, fail-safe corner, cooldowns |
-| User interface | Tkinter control panel and terminal workflows |
-| Diagnostics | Local event logging and development checks |
-| Research work | Typed runtime events, gesture stabilization, intent resolution, safety policy, calibration and interaction grammar foundations |
+| Safety | Explicit desktop-control permission, multi-frame gesture confirmation, once-per-hold discrete actions, pause, emergency stop, camera-loss stop, risk-based safe mode, PyAutoGUI fail-safe corner, cooldowns |
+| User interface | Terminal start-up summary and an OpenCV preview window with the HUD |
+| Diagnostics | Local JSON-lines event log and application log, both size-capped; health check script |
+| Research work | Typed runtime events, gesture stabilization, intent resolution, safety gate, calibration and interaction grammar foundations |
 
-This is an experimental Windows-first application. Hardware support, focus behavior, lighting, and recognition quality affect results. An implemented module is not the same thing as a validated real-world capability.
+This is an experimental Windows-first application. Hardware support, focus behavior, lighting and recognition quality affect results. An implemented module is not the same thing as a validated real-world capability.
 
 ## Run it locally
 
@@ -65,7 +80,7 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-Python 3.11 is a suggested starting point. Use a version supported by the MediaPipe release in your environment.
+Python 3.11 is a suggested starting point. Use a version supported by the MediaPipe release in your environment. With no options, `python main.py` prints the loaded configuration and exits.
 
 ### Inspect before controlling
 
@@ -75,13 +90,7 @@ python main.py --hands
 python main.py --cursor
 ```
 
-`--cursor` is a preview path. It should not move the real mouse or send desktop commands.
-
-### Start the dashboard
-
-```powershell
-python main.py --dashboard
-```
+`--camera` shows the raw webcam image. `--hands` adds hand tracking and the HUD. `--cursor` runs the full gesture runtime in preview mode: it shows where the cursor would go and what each gesture would do, but it never imports PyAutoGUI, so it cannot move the mouse or press keys. Only one of these options can be used at a time.
 
 ### Permit desktop control
 
@@ -89,92 +98,113 @@ python main.py --dashboard
 python main.py --cursor --control
 ```
 
-The application requests the phrase `ENABLE AEGISHAND CONTROL` before allowing real actions. Keep the preview window visible, test with non-sensitive applications, and avoid running the program as administrator.
+The application asks you to type `ENABLE AEGISHAND CONTROL` before allowing real actions. Anything else, or closing the input, leaves control off. `--control` is rejected without `--cursor`. Keep the preview window visible, test with non-sensitive applications, and avoid running the program as administrator.
 
-Within the focused OpenCV window, `E` triggers emergency stop, `P` pauses or resumes when allowed, and `Q` or `Esc` exits. Keyboard shortcuts depend on focus and are not a substitute for independent system-wide emergency controls. PyAutoGUI fail-safe corner behavior must remain enabled.
+### Keys in the preview window
+
+| Key | Effect |
+| --- | --- |
+| `E` | Emergency stop. Blocks all actions until you restart. |
+| `P` | Pause, or resume if permission was granted |
+| `M` | Next mode |
+| `1`–`7` | Mouse, scroll, media, volume, presentation, drawing, developer demo |
+| `C` | Clear the drawing canvas |
+| `Q` or `Esc` | Close |
+
+Keys keep working while the camera is not delivering frames. If no frame arrives for 3 seconds (`safety.camera_timeout_seconds`), the runtime stops with an error. Keyboard shortcuts depend on window focus and are not a substitute for independent system-wide emergency controls. The PyAutoGUI fail-safe corner must remain enabled.
 
 ## Profiles change the interaction
 
-Gesture mappings live in `config/gestures.yaml`. The project includes default, media, accessibility, and developer profiles. Modes separate interactions such as mouse navigation, scrolling, presentations, drawing, and security operations.
+Gesture mappings live in `config/gestures.yaml`. The project includes default, media, accessibility and developer profiles. Modes separate interactions such as mouse navigation, scrolling, presentations, drawing and media. The HUD shows what each gesture does in the current mode of the active profile.
 
 ```powershell
 python main.py --cursor --profile accessibility
 python main.py --cursor --profile media
 ```
 
-The accessibility profile currently reduces the number of available gestures. That is a useful beginning, not proof of accessibility for users with tremors or limited mobility. Dwell preferences, calibration, and usability studies need dedicated evaluation.
+The accessibility profile maps fewer gestures: in mouse mode it moves the cursor and scrolls, and it does not click or drag. That is a useful beginning, not proof of accessibility for users with tremors or limited mobility. Dwell preferences, calibration and usability studies need dedicated evaluation.
+
+## Configuration
+
+`config/settings.yaml` holds camera, tracking, control, safety and logging settings. Values are type-checked when loaded; a quoted `"false"` is rejected instead of being read as true. Settings that the current runtime does not read are marked in the file.
+
+`config/action_policies.yaml` gives actions a risk level (`low`, `medium` or `high`). With `runtime.safe_mode: true`, actions marked `high` are blocked.
 
 ## Optional machine learning
 
-The base system does not require a trained model. A separate workflow extracts normalized hand-landmark features into a local CSV dataset:
+The base system does not require a trained model. `gestures/feature_extractor.py` turns 21 hand landmarks into 68 numbers, and `gestures/ml_recognizer.py` can classify them with a scikit-learn model saved by joblib. The runtime does not use the classifier yet, and this repository has no data collector, training command or `--ml` option.
 
-```powershell
-python main.py --collect open_palm
-python main.py --collect fist
-python main.py --collect index_point
-python main.py --collect peace
-python main.py --collect three_fingers
-python main.py --collect pinch
-python main.py --train-gestures
-python main.py --cursor --ml
-```
-
-The collector is intended to save numerical landmark features rather than webcam pictures. These features can still reveal personal characteristics, so local datasets are excluded from the public repository.
+Landmark features can still reveal personal characteristics, so local datasets are excluded from the public repository. A joblib model file can run code when loaded, so only load models you trained yourself.
 
 A random split of adjacent webcam frames can overstate performance. I will not report a recognition accuracy figure without an independent evaluation protocol.
 
 ## A few rules I refuse to compromise
 
-**Recognition is not authorization.** A recognizer should propose what it sees; it should not directly call PyAutoGUI.
+**Recognition is not authorization.** A recognizer proposes what it sees; it does not call PyAutoGUI.
 
 **Control must be obvious.** A user should know whether the program is only observing or is permitted to affect the desktop.
 
-**Privacy is a design constraint.** Webcam processing is local by default. The project does not intentionally upload frames or collect credentials. Logs and saved datasets still require care.
+**Privacy is a design constraint.** Webcam processing is local. The project does not upload frames or collect credentials, and no code path writes camera images to disk. Logs and saved datasets still require care.
 
-**An emergency exit matters more than a clever gesture.** Safety mechanisms need real hardware tests, especially when tracking drops, the window loses focus, or OS automation fails.
+**An emergency exit matters more than a clever gesture.** Safety mechanisms need real hardware tests, especially when tracking drops, the window loses focus or OS automation fails.
 
-**A green test run is not a usability study.** Automated tests verify specified behavior. They cannot establish false-trigger rates, emergency-stop response times, or long-session comfort on their own.
+**A green test run is not a usability study.** Automated tests verify specified behavior. They cannot establish false-trigger rates, emergency-stop response times or long-session comfort on their own.
 
-Further details are in the project's `docs/` directory and `SECURITY.md`.
+Further details are in [`docs/architecture.md`](docs/architecture.md) and [`SECURITY.md`](SECURITY.md).
 
 ## Verify the build
 
 ```powershell
-python -m pytest -q
+python -m pytest
 python tools\health_check.py
 ```
 
-Do not assume either command passes on a fresh checkout until the current commit has been tested. The health check covers project files and configuration; it does not measure recognition reliability.
+The health check confirms that the expected files exist and that the settings, gesture profiles and action policies load. It does not change any files, and it does not measure recognition reliability.
+
+For development, install the checkers as well:
+
+```powershell
+python -m pip install ruff mypy
+ruff check .
+mypy src/aegishand
+```
+
+GitHub Actions runs ruff, mypy, the tests and the health check on Ubuntu with Python 3.11 and 3.12, and installs `requirements.txt` and runs the tests on Windows.
+
+### What the tests do not show
+
+The tests use simulated hands, cameras, windows and controllers. None of them opens a camera, shows a window or imports PyAutoGUI. They do not show how often real gestures are misread, how quickly the emergency stop takes effect on a real desktop, or how the system behaves on hardware other than what you test it on.
 
 ## Where the code lives
 
 ```text
-config/                   Gesture profiles and runtime settings
+config/                   Settings, gesture profiles and action risk levels
 src/aegishand/
   camera/                 Camera input
   vision/                 Landmarks and geometry
-  gestures/               Rule-based and optional ML recognition
+  gestures/               Rule-based recognition, multi-frame confirmation, optional ML
   modes/                  Interaction mode selection
-  profiles/               Configurable gesture-action mapping
-  safety/                 Permission, emergency and cooldown logic
-  control/                Mouse and OS action interfaces
-  runtime/                Application orchestration
-  ui/                     On-camera status overlay
+  profiles/               Gesture-to-action mapping per profile and mode
+  safety/                 Permission, emergency stop, safe mode and cooldowns
+  control/                Action names, dispatcher, mouse and OS action interfaces
+  runtime/                Per-frame session and main loop
+  ui/                     Preview window and on-camera HUD
   drawing/                Local air canvas
-  dashboard/              Desktop launcher
-  diagnostics/            Local operational events
+  configuration/          Settings loader and config builders
+  diagnostics/            Local logs
+  startup.py              Command-line options and the permission prompt
 tests/                    Automated checks
-tools/                    Project verification scripts
-docs/                     Design notes and guides
+tools/                    Project verification script
+docs/                     Design notes
 ```
 
-The v2 `core/`, `intent/`, `interaction/`, `sandbox/`, and `calibration/` work is being introduced incrementally. Any folder or interface that has not yet been wired into the active runtime is still foundation work.
+The `core/`, `intent/`, `interaction/`, `sandbox/` and `calibration/` folders hold foundation work that is not yet wired into the active runtime.
 
 ## What still needs engineering attention
 
 My priority is no longer adding the largest number of gestures. It is proving that the existing ones can be trusted.
 
-Next work includes temporal gesture stability, intent-first policy enforcement across every control path, safer drag-release behavior, calibration across different users and cameras, structured performance metrics, reliable sandbox demonstrations, and independent accessibility testing.
+Next work includes measuring false triggers and emergency-stop timing on real hardware, tuning gesture confirmation across users and cameras, routing every control path through the intent-first design, calibration, structured performance metrics, reliable sandbox demonstrations and independent accessibility testing.
 
 The long-term goal is a reusable hand interaction system that developers can understand and extend without weakening its safety boundary.
 
@@ -182,6 +212,6 @@ The long-term goal is a reusable hand interaction system that developers can und
 
 I'm **Abdurrahman Suleiman**, also known as [Realavdulmouhd](https://github.com/Realavdulmouhd). My route into this project began with cybersecurity studies at BUK Kano in 2024 and a strong interest in software engineering. I have continued the work while studying abroad.
 
-AegisHand AI reflects the kind of engineering I want to keep doing: systems that are interesting to build, but more importantly, understandable, testable, and respectful of the person using them.
+AegisHand AI reflects the kind of engineering I want to keep doing: systems that are interesting to build, but more importantly, understandable, testable and respectful of the person using them.
 
 **Status:** Active development. Experimental software, not a certified assistive technology or a production security control.

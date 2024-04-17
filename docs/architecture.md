@@ -1,38 +1,62 @@
-# AegisHand AI Architecture
+# AegisHand AI architecture
 
-AegisHand AI follows a safety-first pipeline:
+AegisHand AI keeps gesture recognition and desktop control apart. A recognizer only reports what it sees. Whether anything happens on the desktop is decided later, by code that knows the active profile, the mode and the safety state.
 
-Camera → Vision → Gesture Recognition → Mode Manager → Safety Manager → Action Dispatcher → Desktop Action
+## Live pipeline
 
-This structure prevents raw gesture detection from directly controlling the computer.
+```text
+CameraStream ─▶ MediaPipeHandTracker ─▶ recognizers ─▶ GestureGate ─▶ ActionDispatcher ─▶ MouseController / SystemController
+                                                                         │
+                                                         ProfileManager, SafetyManager,
+                                                         CooldownManager, ActionPolicy
+```
 
-## Current runtime flow
+`GestureSession` (`runtime/gesture_runtime.py`) runs this chain once per frame and draws the HUD. `run_session_loop` reads frames and keys and hands them to the session. The camera, the tracker and the window are passed in, so tests drive the loop with fakes and never touch a device.
 
-At Priority 7, the system has this working flow:
+### Modules
 
-CameraStream → MediaPipeHandTracker → Landmark Utilities → FingerStateDetector → RuleBasedGestureRecognizer → HUD → Optional MouseController
+| Module | Responsibility |
+| --- | --- |
+| `camera/camera_stream.py` | Opens the webcam and returns frames. Owns nothing else. |
+| `vision/hand_tracker.py` | Runs MediaPipe and returns 21 normalized landmarks per hand. |
+| `gestures/finger_state.py`, `rule_based_recognizer.py` | Decide which fingers are extended and name a single-hand gesture. |
+| `gestures/two_hand_recognizer.py` | Names two-hand gestures: lock, zoom in, zoom out. |
+| `gestures/gesture_gate.py` | Confirms a new gesture only after N consecutive frames. Stop gestures and hand loss pass at once. |
+| `profiles/profile_manager.py` | Maps (profile, mode, gesture) to an action from `config/gestures.yaml`. Unmapped gestures map to no action, except the stop gestures. |
+| `control/actions.py` | The names of all actions and which of them fire once per hold. |
+| `control/action_dispatcher.py` | Runs the checks below in order and calls a controller only if all pass. |
+| `safety/safety_manager.py` | Holds permission, pause, emergency stop and safe mode. |
+| `safety/action_policy.py` | Reads risk levels from `config/action_policies.yaml`. |
+| `safety/cooldown.py` | Per-action minimum time between runs. |
+| `control/mouse_controller.py`, `system_controller.py` | The only code that imports PyAutoGUI, and only when desktop control was granted. |
+| `ui/hud.py`, `ui/display.py` | Draw the status overlay and show the OpenCV window. |
+| `diagnostics/` | Size-capped local logs. Fields with names such as `frame`, `image`, `password` or `token` are replaced with `[removed]`. |
+| `configuration/` | Load and type-check settings; build each module's config. |
+| `startup.py` | Command-line options and the permission prompt. |
 
-## Why the structure is strong
+### Checks for one gesture
 
-The camera module only owns webcam access.
+The dispatcher works through these in order and stops at the first one that says no:
 
-The vision module only owns hand detection and landmark extraction.
+1. **Hand present.** Without a hand, continuous actions stop and a held drag is released.
+2. **Profile mapping.** The active profile must map the gesture in the current mode.
+3. **Pause gestures.** `pause_control` and `emergency_pause` run at once. They only reduce control.
+4. **Confidence.** The gesture's confidence must be at least 0.70.
+5. **Once per hold.** Discrete actions (clicks, media keys, slide controls, security actions, clearing the canvas) run on the first confirmed frame of a hold and not again until the gesture changes.
+6. **Safety manager.** Emergency stop blocks everything. Without granted permission, desktop actions are blocked. In safe mode, actions marked `risk: high` are blocked.
+7. **Cooldown.** Each action has a minimum interval. Volume and brightness repeat under it while the gesture is held.
+8. **Controller.** Without desktop permission the controllers return a preview result and never import PyAutoGUI.
 
-The gesture module interprets finger states and classifies gestures.
+### Failure handling
 
-The HUD module visualizes status without controlling the system.
+- **Camera gives no frame.** Continuous actions stop, the gesture gate resets, and keys are still read. After `safety.camera_timeout_seconds` without a frame the loop raises `CameraStreamError`.
+- **Error inside the loop.** A `finally` block releases any held mouse button before the error propagates.
+- **Mode change, pause, emergency stop.** Each releases a held mouse button.
 
-The control module maps hand position to cursor position, but real cursor movement only happens when permission is granted.
+## Foundation modules not on the live path
 
-The safety manager decides whether desktop actions are allowed.
+`core/`, `intent/`, `interaction/`, `sandbox/`, `calibration/`, `runtime/pipeline.py`, `runtime/session_context.py`, `safety/safety_gate.py` and `gestures/gesture_stabilizer.py` (with `dwell_detector.py` and `gesture_history.py`) describe a more formal intent-first design: stable gestures become typed intents, a safety gate approves them, and a sandbox can simulate them. They are covered by tests in `tests/test_foundation_modules.py` and `tests/test_gesture_stabilizer.py`, but the running application does not use them. Their mappings differ from the live profiles; for example, `IntentResolver` maps `pinch` to a left click, while the default profile maps it to drag.
 
-This separation keeps the project maintainable, testable, and defendable.
+## Safety boundary
 
-## Current safety boundary
-
-Desktop control is still disabled by default.
-
-The command:
-
-```bash
-python main.py --cursor
+Desktop control is off by default. It turns on only with `python main.py --cursor --control` and the typed phrase `ENABLE AEGISHAND CONTROL`. `control.enabled_on_startup` cannot bypass the phrase while `runtime.require_control_permission` is true.
