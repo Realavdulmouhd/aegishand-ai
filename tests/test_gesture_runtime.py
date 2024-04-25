@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from aegishand.camera.camera_stream import CameraStreamError
+from aegishand.control.system_controller import SystemActionResult
 from aegishand.drawing.air_canvas import AirCanvas
 from aegishand.gestures.gesture_types import GestureType
 from aegishand.modes.mode_manager import ModeManager
@@ -14,12 +17,14 @@ from fakes import (
     FakeCamera,
     FakeClock,
     FakeDisplay,
+    FakeHand,
     FakeMouse,
     FakeTracker,
     NoTwoHands,
     PassThroughHUD,
     RecordingEventLogger,
     ScriptedRecognizer,
+    ScriptedTracker,
     make_frame,
 )
 
@@ -149,7 +154,7 @@ def test_drawing_logs_start_not_every_point() -> None:
 
     run_session_loop(session, camera, FakeTracker(), display, clock=FakeClock(step=0.0))
 
-    assert len(events.of_type("drawing")) <= 1
+    assert len(events.of_type("drawing")) == 1
 
 
 def test_one_frame_of_peace_does_not_click_with_default_confirmation() -> None:
@@ -173,3 +178,69 @@ def test_steady_peace_clicks_once_after_confirmation() -> None:
     run_session_loop(session, camera, FakeTracker(), display, clock=FakeClock(step=0.0))
 
     assert mouse.left_clicks == 1
+
+
+class _Slides:
+    desktop_control_enabled = True
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    def presentation_next(self) -> SystemActionResult:
+        self.calls.append("presentation_next")
+        return SystemActionResult(True, "Next slide executed.")
+
+
+def _slide_session() -> tuple[GestureSession, _Slides]:
+    slides = _Slides()
+    session, _, _ = make_session([GestureType.INDEX_POINT], confirm_frames=3, mode="presentation")
+    session.dispatcher.system = slides
+    session.dispatcher.config = replace(session.dispatcher.config, presentation_cooldown_seconds=0.0)
+    return session, slides
+
+
+def test_one_dropped_tracking_frame_does_not_repeat_a_held_action() -> None:
+    session, slides = _slide_session()
+    hand = (FakeHand(),)
+    tracker = ScriptedTracker([hand] * 6 + [()] + [hand] * 6)
+    camera = FakeCamera([make_frame() for _ in range(13)])
+    display = FakeDisplay([NO_KEY] * 13 + [ord("q")])
+
+    run_session_loop(session, camera, tracker, display, clock=FakeClock(step=0.0))
+
+    assert slides.calls == ["presentation_next"]
+
+
+def test_one_dropped_camera_frame_does_not_repeat_a_held_action() -> None:
+    session, slides = _slide_session()
+    frames = [make_frame() for _ in range(6)] + [None] + [make_frame() for _ in range(6)]
+    display = FakeDisplay([NO_KEY] * 13 + [ord("q")])
+
+    run_session_loop(session, FakeCamera(frames), FakeTracker(), display, clock=FakeClock(step=0.0))
+
+    assert slides.calls == ["presentation_next"]
+
+
+def test_emergency_key_releases_held_drag() -> None:
+    mouse = FakeMouse()
+    session, _, _ = make_session([GestureType.PINCH], mouse=mouse)
+    camera = FakeCamera([make_frame(), make_frame()])
+    states: list[bool] = []
+    display = FakeDisplay([ord("e"), NO_KEY], on_poll=lambda: states.append(mouse.drag_active))
+
+    run_session_loop(session, camera, FakeTracker(), display, clock=FakeClock(step=0.0))
+
+    assert states[:2] == [True, False]
+
+
+def test_pause_key_releases_held_drag() -> None:
+    mouse = FakeMouse()
+    session, safety, _ = make_session([GestureType.PINCH], mouse=mouse)
+    camera = FakeCamera([make_frame(), make_frame()])
+    states: list[bool] = []
+    display = FakeDisplay([ord("p"), NO_KEY], on_poll=lambda: states.append(mouse.drag_active))
+
+    run_session_loop(session, camera, FakeTracker(), display, clock=FakeClock(step=0.0))
+
+    assert states[:2] == [True, False]
+    assert safety.control_enabled is False

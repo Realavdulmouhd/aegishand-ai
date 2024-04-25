@@ -135,8 +135,7 @@ class GestureSession:
 
     def handle_missing_frame(self, first_in_gap: bool) -> None:
         """Stop anything continuous when the camera gives no frame."""
-        self.dispatcher.dispatch(gesture=None, hand=None)
-        self.gate.reset()
+        self.dispatcher.dispatch(gesture=self.gate.update(RecognizedGesture.no_hand()), hand=None)
 
         if first_in_gap:
             self._warn("Camera returned no frame")

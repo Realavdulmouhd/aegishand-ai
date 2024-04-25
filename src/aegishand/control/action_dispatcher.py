@@ -103,6 +103,11 @@ class ActionDispatcherConfig:
     scroll_sensitivity: int = 900
     min_scroll_step: int = 4
 
+    # Frames without a hand before a held gesture counts as released. A drag
+    # is released on the first such frame; this only decides when a
+    # once-per-hold action may fire again.
+    hold_release_frames: int = 3
+
 
 @dataclass(frozen=True)
 class ActionDispatchResult:
@@ -111,6 +116,7 @@ class ActionDispatchResult:
     message: str
     cursor_position: CursorPosition | None = None
     preview_only: bool = False
+    cooling_down: bool = False
 
 
 class ActionDispatcher:
@@ -147,6 +153,7 @@ class ActionDispatcher:
 
         self._last_scroll_y: float | None = None
         self._held: tuple[str, str] | None = None
+        self._frames_without_hand = 0
 
     def dispatch(
         self,
@@ -155,19 +162,22 @@ class ActionDispatcher:
     ) -> ActionDispatchResult:
         """Handle one frame's gesture. ``None`` means no usable gesture this frame."""
         if gesture is None:
-            self._reset_continuous_state()
+            self._note_missing_hand()
             return self._result("none", False, "No gesture detected.", preview_only=True)
 
         gesture_label = gesture.label
 
         if hand is None and gesture_label not in TWO_HAND_GESTURES:
-            self._reset_continuous_state()
+            self._note_missing_hand()
             return self._result("none", False, "No hand detected.", preview_only=True)
 
+        self._frames_without_hand = 0
         active_mode = self._active_mode()
         action_name = self._resolve_action(active_mode, gesture_label)
+        hold = (active_mode, gesture_label)
 
         if action_name in NO_ACTION:
+            self._held = hold
             self._end_drag_if_needed()
             return self._result(
                 "none",
@@ -177,6 +187,7 @@ class ActionDispatcher:
             )
 
         if action_name in PAUSE_ACTIONS:
+            self._held = hold
             self._end_drag_if_needed()
             self.safety_manager.pause_control()
             message = (
@@ -187,10 +198,15 @@ class ActionDispatcher:
             return self._result(action_name, True, message)
 
         if gesture.confidence < self.config.min_action_confidence:
+            # A weak frame of a different gesture ends the current hold, but
+            # does not start a new one; a weak frame of the same gesture
+            # changes nothing.
+            if hold != self._held:
+                self._held = None
+
             self._end_drag_if_needed()
             return self._result(action_name, False, "Gesture confidence is too low for action.", preview_only=True)
 
-        hold = (active_mode, gesture_label)
         is_new_hold = hold != self._held
         self._held = hold
 
@@ -202,7 +218,14 @@ class ActionDispatcher:
                 preview_only=True,
             )
 
-        return self._execute_action(action_name, hand)
+        result = self._execute_action(action_name, hand)
+
+        if result.cooling_down and action_name in ONCE_PER_HOLD_ACTIONS:
+            # Still waiting for the cooldown: let a later frame of the same
+            # hold try again instead of using up the hold.
+            self._held = None
+
+        return result
 
     def dispatch_action(
         self,
@@ -550,12 +573,16 @@ class ActionDispatcher:
             f"{action_name} is cooling down for {remaining:.2f}s.",
             cursor_position=cursor_position,
             preview_only=True,
+            cooling_down=True,
         )
 
-    def _reset_continuous_state(self) -> None:
+    def _note_missing_hand(self) -> None:
         self._end_drag_if_needed()
         self._last_scroll_y = None
-        self._held = None
+        self._frames_without_hand += 1
+
+        if self._frames_without_hand >= self.config.hold_release_frames:
+            self._held = None
 
     def _end_drag_if_needed(self) -> None:
         if self.mouse is not None and self.mouse.drag_active:
@@ -568,6 +595,7 @@ class ActionDispatcher:
         message: str,
         cursor_position: CursorPosition | None = None,
         preview_only: bool = False,
+        cooling_down: bool = False,
     ) -> ActionDispatchResult:
         result = ActionDispatchResult(
             action_name=action_name,
@@ -575,6 +603,7 @@ class ActionDispatcher:
             message=message,
             cursor_position=cursor_position,
             preview_only=preview_only,
+            cooling_down=cooling_down,
         )
 
         if self.logger is not None:

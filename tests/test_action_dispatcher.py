@@ -275,14 +275,14 @@ def test_held_peace_clicks_once() -> None:
 
 
 def test_peace_clicks_again_after_release() -> None:
-    import time
+    from dataclasses import replace
 
     dispatcher, mouse, _, _, _ = make_dispatcher()
+    dispatcher.config = replace(dispatcher.config, click_cooldown_seconds=0.0)
     peace = RecognizedGesture(GestureType.PEACE, confidence=0.90)
 
     dispatcher.dispatch(gesture=peace, hand=make_hand())
     dispatcher.dispatch(gesture=RecognizedGesture(GestureType.INDEX_POINT, confidence=0.90), hand=make_hand())
-    time.sleep(0.12)
     dispatcher.dispatch(gesture=peace, hand=make_hand())
 
     assert mouse.left_clicks == 2
@@ -345,5 +345,83 @@ def test_high_risk_action_runs_when_safe_mode_is_off() -> None:
     dispatcher, mouse = _dispatcher_with_policy(safe_mode=False)
 
     dispatcher.dispatch(gesture=RecognizedGesture(GestureType.PEACE, confidence=0.90), hand=make_hand())
+
+    assert mouse.left_clicks == 1
+
+
+def _press(dispatcher, gesture: GestureType, confidence: float = 0.90, hand=None) -> None:
+    dispatcher.dispatch(
+        gesture=RecognizedGesture(gesture, confidence=confidence),
+        hand=make_hand() if hand is None else hand,
+    )
+
+
+def test_unmapped_gesture_between_holds_rearms_the_action() -> None:
+    dispatcher, _, system, _, mode_manager = make_dispatcher()
+    mode_manager.set_mode("presentation")
+
+    _press(dispatcher, GestureType.INDEX_POINT)
+    _press(dispatcher, GestureType.UNKNOWN, confidence=0.20)
+    _press(dispatcher, GestureType.INDEX_POINT)
+
+    assert system.calls == ["presentation_next", "presentation_next"]
+
+
+def test_unmapped_gesture_in_media_mode_rearms_the_action() -> None:
+    dispatcher, _, system, _, mode_manager = make_dispatcher()
+    mode_manager.set_mode("media")
+
+    _press(dispatcher, GestureType.PEACE)
+    _press(dispatcher, GestureType.INDEX_POINT)  # not mapped in default/media
+    _press(dispatcher, GestureType.PEACE)
+
+    assert system.calls == ["next_track", "next_track"]
+
+
+def test_one_frame_without_a_hand_does_not_rearm_the_hold() -> None:
+    dispatcher, _, system, _, mode_manager = make_dispatcher()
+    mode_manager.set_mode("presentation")
+
+    _press(dispatcher, GestureType.INDEX_POINT)
+    dispatcher.dispatch(gesture=RecognizedGesture.no_hand(), hand=None)
+    _press(dispatcher, GestureType.INDEX_POINT)
+
+    assert system.calls == ["presentation_next"]
+
+
+def test_hand_missing_for_several_frames_rearms_the_hold() -> None:
+    dispatcher, _, system, _, mode_manager = make_dispatcher()
+    mode_manager.set_mode("presentation")
+
+    _press(dispatcher, GestureType.INDEX_POINT)
+    for _ in range(dispatcher.config.hold_release_frames):
+        dispatcher.dispatch(gesture=RecognizedGesture.no_hand(), hand=None)
+    _press(dispatcher, GestureType.INDEX_POINT)
+
+    assert system.calls == ["presentation_next", "presentation_next"]
+
+
+def test_hand_loss_still_releases_drag_at_once() -> None:
+    dispatcher, mouse, _, _, _ = make_dispatcher()
+
+    _press(dispatcher, GestureType.PINCH)
+    dispatcher.dispatch(gesture=RecognizedGesture.no_hand(), hand=None)
+
+    assert mouse.drag_active is False
+
+
+def test_click_blocked_by_cooldown_fires_later_in_the_same_hold() -> None:
+    from dataclasses import replace
+
+    dispatcher, mouse, _, _, _ = make_dispatcher()
+    dispatcher.config = replace(dispatcher.config, click_cooldown_seconds=60.0)
+    dispatcher.cooldown_manager.mark_used("left_click")
+
+    _press(dispatcher, GestureType.PEACE)
+    assert mouse.left_clicks == 0
+
+    dispatcher.cooldown_manager.reset("left_click")
+    _press(dispatcher, GestureType.PEACE)
+    _press(dispatcher, GestureType.PEACE)
 
     assert mouse.left_clicks == 1

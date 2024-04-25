@@ -107,6 +107,17 @@ class FakeTracker:
         return HandTrackingResult(hands=self.hands, frame_width=640, frame_height=480, timestamp=0.0)
 
 
+class ScriptedTracker:
+    """Returns hands per frame from a script; ``()`` means no hand that frame."""
+
+    def __init__(self, hands_per_frame: list[tuple[Any, ...]]) -> None:
+        self._script = list(hands_per_frame)
+
+    def process_frame(self, image: Any) -> HandTrackingResult:
+        hands = self._script.pop(0) if self._script else (FakeHand(),)
+        return HandTrackingResult(hands=hands, frame_width=640, frame_height=480, timestamp=0.0)
+
+
 class ScriptedRecognizer:
     """Returns one scripted gesture per call, then repeats the last one."""
 

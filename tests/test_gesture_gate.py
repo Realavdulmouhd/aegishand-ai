@@ -55,3 +55,31 @@ def test_one_frame_confirmation_passes_through() -> None:
     gate = GestureGate(confirm_frames=1)
 
     assert gate.update(g(GestureType.PEACE)).gesture is GestureType.PEACE
+
+
+def test_same_gesture_after_short_dropout_continues_at_once() -> None:
+    gate = GestureGate(confirm_frames=3)
+    for _ in range(3):
+        gate.update(g(GestureType.INDEX_POINT))
+
+    assert gate.update(g(GestureType.NO_HAND, 0.0)).gesture is GestureType.NO_HAND
+    assert gate.update(g(GestureType.INDEX_POINT)).gesture is GestureType.INDEX_POINT
+
+
+def test_different_gesture_after_dropout_still_needs_confirmation() -> None:
+    gate = GestureGate(confirm_frames=3)
+    for _ in range(3):
+        gate.update(g(GestureType.INDEX_POINT))
+    gate.update(g(GestureType.NO_HAND, 0.0))
+
+    assert gate.update(g(GestureType.PEACE)).gesture is not GestureType.PEACE
+
+
+def test_long_dropout_requires_full_confirmation_again() -> None:
+    gate = GestureGate(confirm_frames=3)
+    for _ in range(3):
+        gate.update(g(GestureType.INDEX_POINT))
+    for _ in range(4):
+        gate.update(g(GestureType.NO_HAND, 0.0))
+
+    assert gate.update(g(GestureType.INDEX_POINT)).gesture is not GestureType.INDEX_POINT

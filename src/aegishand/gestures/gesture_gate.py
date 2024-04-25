@@ -21,6 +21,10 @@ class GestureGate:
     Until then the previously confirmed gesture stays in effect, so a one-frame
     flicker can neither trigger an action nor end one. Stop gestures and loss
     of the hand are confirmed at once.
+
+    If the hand drops out for at most ``confirm_frames`` frames and comes back
+    with the gesture it had before, that gesture continues at once instead of
+    being confirmed again.
     """
 
     def __init__(self, confirm_frames: int = 3) -> None:
@@ -31,8 +35,17 @@ class GestureGate:
         self._confirmed: RecognizedGesture | None = None
         self._candidate: GestureType | None = None
         self._candidate_frames = 0
+        self._before_dropout: GestureType | None = None
+        self._dropout_frames = 0
 
     def update(self, gesture: RecognizedGesture) -> RecognizedGesture:
+        if gesture.gesture is GestureType.NO_HAND:
+            self._track_dropout()
+        elif self._continues_after_dropout(gesture.gesture):
+            return self._confirm(gesture)
+        else:
+            self._before_dropout = None
+
         if gesture.gesture in IMMEDIATE_GESTURES:
             self._confirmed = gesture
             self._candidate = None
@@ -60,3 +73,28 @@ class GestureGate:
         self._confirmed = None
         self._candidate = None
         self._candidate_frames = 0
+        self._before_dropout = None
+        self._dropout_frames = 0
+
+    def _track_dropout(self) -> None:
+        confirmed = self._confirmed.gesture if self._confirmed is not None else None
+
+        if confirmed is not None and confirmed is not GestureType.NO_HAND:
+            self._before_dropout = confirmed
+            self._dropout_frames = 0
+
+        self._dropout_frames += 1
+
+        if self._dropout_frames > self.confirm_frames:
+            self._before_dropout = None
+
+    def _continues_after_dropout(self, gesture_type: GestureType) -> bool:
+        return self._before_dropout is not None and gesture_type == self._before_dropout
+
+    def _confirm(self, gesture: RecognizedGesture) -> RecognizedGesture:
+        self._confirmed = gesture
+        self._candidate = gesture.gesture
+        self._candidate_frames = self.confirm_frames
+        self._before_dropout = None
+        self._dropout_frames = 0
+        return gesture
