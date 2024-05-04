@@ -132,6 +132,17 @@ class ScriptedRecognizer:
         return RecognizedGesture(gesture=gesture, confidence=self._confidence)
 
 
+class ScriptedTwoHands:
+    """Returns a scripted two-hand gesture (or None) per frame."""
+
+    def __init__(self, script: list[GestureType | None]) -> None:
+        self._script = list(script)
+
+    def recognize(self, hands: tuple[Any, ...]) -> RecognizedGesture | None:
+        gesture = self._script.pop(0) if self._script else None
+        return None if gesture is None else RecognizedGesture(gesture=gesture, confidence=0.9)
+
+
 class NoTwoHands:
     def recognize(self, hands: tuple[Any, ...]) -> RecognizedGesture | None:
         return None

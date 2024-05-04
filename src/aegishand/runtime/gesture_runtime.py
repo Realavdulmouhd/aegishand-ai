@@ -6,13 +6,13 @@ from logging import Logger
 from typing import Any, Protocol
 
 from aegishand.camera.camera_stream import CameraFrame, CameraStream, CameraStreamConfig, CameraStreamError
-from aegishand.control.action_dispatcher import ActionDispatcher, ActionDispatchResult
+from aegishand.control.action_dispatcher import PAUSE_ACTIONS, ActionDispatcher, ActionDispatchResult
 from aegishand.control.mouse_controller import MouseController
 from aegishand.control.system_controller import SystemController
 from aegishand.diagnostics.event_logger import DiagnosticEventLogger
 from aegishand.drawing.air_canvas import AirCanvas
 from aegishand.gestures.gesture_gate import GestureGate
-from aegishand.gestures.gesture_types import RecognizedGesture
+from aegishand.gestures.gesture_types import GestureType, RecognizedGesture
 from aegishand.modes.mode_manager import ModeManager
 from aegishand.profiles.profile_manager import ProfileManager
 from aegishand.safety.action_policy import ActionPolicy
@@ -28,6 +28,8 @@ from aegishand.vision.hand_tracker import (
 from aegishand.vision.landmark_utils import get_landmark
 
 WINDOW_TITLE = "AegisHand AI Gesture Runtime"
+ZOOM_GESTURES = frozenset({GestureType.TWO_HAND_ZOOM_IN, GestureType.TWO_HAND_ZOOM_OUT})
+ZOOM_ACTIONS = frozenset({"presentation_zoom_in", "presentation_zoom_out"})
 MODE_SHORTCUT_KEYS = frozenset(ord(str(number)) for number in range(1, 8))
 DEFAULT_CAMERA_TIMEOUT_SECONDS = 3.0
 MISSING_FRAME_KEY_DELAY_MS = 15
@@ -107,7 +109,7 @@ class GestureSession:
             action_policy=action_policy,
         )
 
-        self.gate = GestureGate(confirm_frames=gesture_confirm_frames)
+        self.gate = GestureGate(confirm_frames=gesture_confirm_frames, is_immediate=self._skips_confirmation)
         self._last_logged_dispatch: tuple[str, bool, str] | None = None
 
     def process_frame(self, camera_frame: CameraFrame, result: HandTrackingResult) -> Any:
@@ -172,6 +174,17 @@ class GestureSession:
         """Release a held mouse button, if any. Safe to call at any time."""
         if self.mouse_controller is not None and self.mouse_controller.drag_active:
             self.mouse_controller.end_drag()
+
+    def _skips_confirmation(self, gesture: RecognizedGesture) -> bool:
+        # Only gestures that pause control react on the first frame. Two-hand
+        # zoom events are already measured across two frames, and are let
+        # through only when they map to a presentation zoom.
+        action = self.dispatcher.action_for(gesture.label)
+
+        if action in PAUSE_ACTIONS:
+            return True
+
+        return gesture.gesture in ZOOM_GESTURES and action in ZOOM_ACTIONS
 
     def _recognize(self, hands: tuple[Any, ...], primary_hand: Any | None) -> RecognizedGesture:
         two_hand_gesture = self.two_hand_recognizer.recognize(hands)

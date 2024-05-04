@@ -227,6 +227,10 @@ class ActionDispatcher:
 
         return result
 
+    def action_for(self, gesture_label: str) -> str:
+        """The action this gesture maps to in the current mode, without running it."""
+        return self._resolve_action(self._active_mode(), gesture_label)
+
     def dispatch_action(
         self,
         action_name: str,

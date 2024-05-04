@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from aegishand.gestures.gesture_types import GestureType, RecognizedGesture
 
-# Gestures that only stop or pause control. They take effect on the first
-# frame, because reacting late to them is worse than reacting early.
+# Default set of gestures that skip confirmation. The runtime replaces this
+# with a check on what the gesture does in the current mode.
 IMMEDIATE_GESTURES = frozenset(
     {
         GestureType.NO_HAND,
@@ -19,19 +21,25 @@ class GestureGate:
 
     A new gesture is confirmed only after ``confirm_frames`` consecutive frames.
     Until then the previously confirmed gesture stays in effect, so a one-frame
-    flicker can neither trigger an action nor end one. Stop gestures and loss
-    of the hand are confirmed at once.
+    flicker can neither trigger an action nor end one. Gestures for which
+    ``is_immediate`` returns True (by default: hand loss, fist, two-hand lock)
+    are confirmed at once.
 
     If the hand drops out for at most ``confirm_frames`` frames and comes back
     with the gesture it had before, that gesture continues at once instead of
     being confirmed again.
     """
 
-    def __init__(self, confirm_frames: int = 3) -> None:
+    def __init__(
+        self,
+        confirm_frames: int = 3,
+        is_immediate: Callable[[RecognizedGesture], bool] | None = None,
+    ) -> None:
         if confirm_frames < 1:
             raise ValueError("confirm_frames must be at least 1.")
 
         self.confirm_frames = confirm_frames
+        self.is_immediate = is_immediate or (lambda gesture: gesture.gesture in IMMEDIATE_GESTURES)
         self._confirmed: RecognizedGesture | None = None
         self._candidate: GestureType | None = None
         self._candidate_frames = 0
@@ -46,7 +54,7 @@ class GestureGate:
         else:
             self._before_dropout = None
 
-        if gesture.gesture in IMMEDIATE_GESTURES:
+        if gesture.gesture is GestureType.NO_HAND or self.is_immediate(gesture):
             self._confirmed = gesture
             self._candidate = None
             self._candidate_frames = 0

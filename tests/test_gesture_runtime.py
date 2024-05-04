@@ -25,6 +25,7 @@ from fakes import (
     RecordingEventLogger,
     ScriptedRecognizer,
     ScriptedTracker,
+    ScriptedTwoHands,
     make_frame,
 )
 
@@ -244,3 +245,47 @@ def test_pause_key_releases_held_drag() -> None:
 
     assert states[:2] == [True, False]
     assert safety.control_enabled is False
+
+
+def test_one_frame_of_two_hand_lock_does_not_clear_the_canvas() -> None:
+    events = RecordingEventLogger()
+    session, _, _ = make_session(
+        [GestureType.INDEX_POINT], event_logger=events, air_canvas=AirCanvas(), mode="drawing", confirm_frames=3
+    )
+    session.two_hand_recognizer = ScriptedTwoHands([None] * 5 + [GestureType.TWO_HAND_LOCK] + [None] * 4)
+    display = FakeDisplay([NO_KEY] * 10 + [ord("q")])
+
+    run_session_loop(session, FakeCamera([make_frame() for _ in range(10)]), FakeTracker(), display, clock=FakeClock(0))
+
+    assert not [event for event in events.of_type("drawing") if event[1] == "Canvas cleared."]
+
+
+def test_one_frame_of_fist_pauses_at_once() -> None:
+    session, safety, _ = make_session([GestureType.INDEX_POINT, GestureType.FIST], mouse=FakeMouse(), confirm_frames=3)
+    display = FakeDisplay([NO_KEY, ord("q")])
+
+    run_session_loop(session, FakeCamera([make_frame(), make_frame()]), FakeTracker(), display, clock=FakeClock(0))
+
+    assert safety.control_enabled is False
+
+
+def test_single_zoom_event_reaches_presentation_zoom() -> None:
+    class Zoom:
+        desktop_control_enabled = True
+
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+
+        def presentation_zoom_in(self) -> SystemActionResult:
+            self.calls.append("presentation_zoom_in")
+            return SystemActionResult(True, "Zoom in executed.")
+
+    zoom = Zoom()
+    session, _, _ = make_session([GestureType.OPEN_PALM], mode="presentation", confirm_frames=3)
+    session.dispatcher.system = zoom
+    session.two_hand_recognizer = ScriptedTwoHands([None, GestureType.TWO_HAND_ZOOM_IN, None])
+    display = FakeDisplay([NO_KEY] * 3 + [ord("q")])
+
+    run_session_loop(session, FakeCamera([make_frame() for _ in range(3)]), FakeTracker(), display, clock=FakeClock(0))
+
+    assert zoom.calls == ["presentation_zoom_in"]
