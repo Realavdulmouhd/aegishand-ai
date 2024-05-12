@@ -51,8 +51,13 @@ class SafetyManager:
             self.last_block_reason = f"Blocked '{action_name}' because emergency stop is active."
             return False
 
-        if self.require_permission and not self.control_enabled:
-            self.last_block_reason = f"Blocked '{action_name}' because control permission is not active."
+        if not self.control_enabled:
+            if self.permission_granted:
+                self.last_block_reason = f"Blocked '{action_name}' because control is paused."
+            elif not self.require_permission:
+                self.last_block_reason = f"Blocked '{action_name}' because control is off."
+            else:
+                self.last_block_reason = f"Blocked '{action_name}' because control permission is not active."
             return False
 
         if self.safe_mode and is_dangerous:

@@ -74,3 +74,12 @@ def test_enabled_on_startup_counts_as_granted_only_without_permission_requiremen
     manager.resume_control()
 
     assert manager.control_enabled is True
+
+
+def test_pause_blocks_actions_when_permission_is_not_required() -> None:
+    manager = SafetyManager(safe_mode=True, require_permission=False, control_enabled=True)
+
+    manager.pause_control()
+
+    assert manager.can_execute_action("left_click") is False
+    assert "paused" in manager.last_block_reason.lower()
