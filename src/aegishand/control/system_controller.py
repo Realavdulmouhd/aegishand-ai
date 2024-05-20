@@ -4,6 +4,8 @@ import platform
 from dataclasses import dataclass
 from typing import Any
 
+from aegishand.control.mouse_controller import failsafe_exception
+
 
 class SystemControllerError(RuntimeError):
     """Raised when system control cannot be prepared safely."""
@@ -142,7 +144,7 @@ class SystemController:
                 message=f"{label} previewed only.",
             )
 
-        self._require_pyautogui().press(key_name)
+        self._call("press", key_name)
 
         return SystemActionResult(
             executed=True,
@@ -162,12 +164,10 @@ class SystemController:
                 message=f"{label} previewed only.",
             )
 
-        pyautogui = self._require_pyautogui()
-
         if len(keys) == 1:
-            pyautogui.press(keys[0])
+            self._call("press", keys[0])
         else:
-            pyautogui.hotkey(*keys)
+            self._call("hotkey", *keys)
 
         return SystemActionResult(
             executed=True,
@@ -192,10 +192,8 @@ class SystemController:
                 message=f"{label} previewed only.",
             )
 
-        pyautogui = self._require_pyautogui()
-
         for _ in range(count):
-            pyautogui.press(key_name)
+            self._call("press", key_name)
 
         return SystemActionResult(
             executed=True,
@@ -252,6 +250,16 @@ class SystemController:
         pyautogui.FAILSAFE = pyautogui_failsafe
         pyautogui.PAUSE = 0
         self._pyautogui = pyautogui
+
+    def _call(self, name: str, *args: Any) -> None:
+        pyautogui = self._require_pyautogui()
+
+        try:
+            getattr(pyautogui, name)(*args)
+        except failsafe_exception(pyautogui) as exc:
+            raise SystemControllerError(
+                "PyAutoGUI fail-safe triggered (pointer in a screen corner). Desktop control stopped."
+            ) from exc
 
     def _require_pyautogui(self) -> Any:
         if self._pyautogui is None:

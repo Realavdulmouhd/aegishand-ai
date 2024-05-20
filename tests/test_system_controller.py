@@ -60,3 +60,27 @@ def test_system_controller_turns_on_pyautogui_failsafe(monkeypatch) -> None:
     SystemController(config=make_config(), desktop_control_enabled=True)
 
     assert fake.FAILSAFE is True
+
+
+def test_failsafe_during_key_press_is_reported_as_controller_error(monkeypatch) -> None:
+    import sys
+    import types
+
+    import pytest
+
+    from aegishand.control.system_controller import SystemControllerError
+
+    class FailSafe(Exception):
+        pass
+
+    def press(*args: object) -> None:
+        raise FailSafe("corner")
+
+    fake = types.ModuleType("pyautogui")
+    fake.FailSafeException = FailSafe
+    fake.press = press
+    monkeypatch.setitem(sys.modules, "pyautogui", fake)
+    controller = SystemController(config=make_config(), desktop_control_enabled=True)
+
+    with pytest.raises(SystemControllerError, match="fail-safe"):
+        controller.play_pause()

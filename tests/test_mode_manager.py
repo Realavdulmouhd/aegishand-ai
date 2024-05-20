@@ -56,3 +56,12 @@ def test_unknown_shortcut_returns_none() -> None:
 
     assert selected is None
     assert manager.get_mode() == ControlMode.MOUSE
+
+
+def test_mode_shortcut_changes_to_scroll() -> None:
+    manager = ModeManager()
+
+    selected = manager.set_from_shortcut("2")
+
+    assert selected == ControlMode.SCROLL
+    assert manager.get_mode() == ControlMode.SCROLL

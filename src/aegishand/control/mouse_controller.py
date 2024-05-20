@@ -134,7 +134,7 @@ class MouseController:
         )
 
         if self.desktop_control_enabled:
-            self._require_pyautogui().moveTo(cursor_position.x, cursor_position.y, duration=0)
+            self._call("moveTo", cursor_position.x, cursor_position.y, duration=0)
 
         return cursor_position
 
@@ -142,14 +142,14 @@ class MouseController:
         if not self.desktop_control_enabled:
             return False
 
-        self._require_pyautogui().click(button="left")
+        self._call("click", button="left")
         return True
 
     def right_click(self) -> bool:
         if not self.desktop_control_enabled:
             return False
 
-        self._require_pyautogui().click(button="right")
+        self._call("click", button="right")
         return True
 
     def start_drag(self) -> bool:
@@ -159,7 +159,7 @@ class MouseController:
         self.drag_active = True
 
         if self.desktop_control_enabled:
-            self._require_pyautogui().mouseDown(button="left")
+            self._call("mouseDown", button="left")
 
         return True
 
@@ -176,7 +176,7 @@ class MouseController:
         self.drag_active = False
 
         if self.desktop_control_enabled:
-            self._require_pyautogui().mouseUp(button="left")
+            self._release_button()
 
         return True
 
@@ -187,7 +187,7 @@ class MouseController:
         if not self.desktop_control_enabled:
             return False
 
-        self._require_pyautogui().scroll(amount)
+        self._call("scroll", amount)
         return True
 
     def reset_smoothing(self) -> None:
@@ -212,11 +212,45 @@ class MouseController:
 
         self._pyautogui = pyautogui
 
+    def _call(self, name: str, *args: Any, **kwargs: Any) -> None:
+        pyautogui = self._require_pyautogui()
+
+        try:
+            getattr(pyautogui, name)(*args, **kwargs)
+        except failsafe_exception(pyautogui) as exc:
+            raise MouseControllerError(
+                "PyAutoGUI fail-safe triggered (pointer in a screen corner). Desktop control stopped."
+            ) from exc
+
+    def _release_button(self) -> None:
+        # Releasing the button is always the safe direction. PyAutoGUI checks
+        # its fail-safe before every call, so a pointer left in a corner
+        # would block mouseUp and leave the button held. Retry once with the
+        # fail-safe check off for this single call.
+        pyautogui = self._require_pyautogui()
+
+        try:
+            pyautogui.mouseUp(button="left")
+        except failsafe_exception(pyautogui):
+            previous = pyautogui.FAILSAFE
+            pyautogui.FAILSAFE = False
+
+            try:
+                pyautogui.mouseUp(button="left")
+            finally:
+                pyautogui.FAILSAFE = previous
+
     def _require_pyautogui(self) -> Any:
         if self._pyautogui is None:
             raise MouseControllerError("PyAutoGUI is not ready for desktop control.")
 
         return self._pyautogui
+
+
+def failsafe_exception(pyautogui: Any) -> type[BaseException] | tuple[()]:
+    """PyAutoGUI's FailSafeException class, or an empty tuple if it has none."""
+    exception = getattr(pyautogui, "FailSafeException", None)
+    return exception if isinstance(exception, type) else ()
 
 
 def _clamp(value: int, minimum: int, maximum: int) -> int:
