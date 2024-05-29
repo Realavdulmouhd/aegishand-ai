@@ -289,3 +289,23 @@ def test_single_zoom_event_reaches_presentation_zoom() -> None:
     run_session_loop(session, FakeCamera([make_frame() for _ in range(3)]), FakeTracker(), display, clock=FakeClock(0))
 
     assert zoom.calls == ["presentation_zoom_in"]
+
+
+def test_held_volume_gesture_does_not_log_every_cooldown_frame() -> None:
+    class Volume:
+        desktop_control_enabled = True
+
+        def volume_up(self) -> SystemActionResult:
+            return SystemActionResult(True, "Volume up executed.")
+
+    events = RecordingEventLogger()
+    session, _, _ = make_session([GestureType.INDEX_POINT], event_logger=events, mode="volume")
+    session.dispatcher.system = Volume()
+    remaining = iter(0.5 - step * 0.03 for step in range(100))
+    session.dispatcher.cooldown_manager.remaining_seconds = lambda *a, **k: next(remaining)  # type: ignore[method-assign]
+    display = FakeDisplay([NO_KEY] * 10 + [ord("q")])
+
+    run_session_loop(session, FakeCamera([make_frame() for _ in range(10)]), FakeTracker(), display, clock=FakeClock(0))
+
+    # One event when it runs, one when the cooldown starts holding it back.
+    assert len(events.of_type("action_dispatch")) <= 2

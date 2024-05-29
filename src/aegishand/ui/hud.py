@@ -255,11 +255,12 @@ class ProfessionalHUD:
     ) -> None:
         height, width = frame.shape[:2]
 
-        hint = status.mode_hint
+        # Roughly 9 px per character at font scale 0.5.
+        lines = wrap_hint(status.mode_hint, max(20, (width - 60) // 9))
 
         box_left = 16
         box_right = width - 16
-        box_top = height - 92
+        box_top = height - 92 - 22 * (len(lines) - 1)
         box_bottom = height - 54
 
         cv2.rectangle(
@@ -278,15 +279,16 @@ class ProfessionalHUD:
             1,
         )
 
-        self._put_text(
-            frame,
-            hint[:140],
-            30,
-            height - 67,
-            0.50,
-            (220, 220, 220),
-            1,
-        )
+        for index, line in enumerate(lines):
+            self._put_text(
+                frame,
+                line,
+                30,
+                box_top + 25 + 22 * index,
+                0.50,
+                (220, 220, 220),
+                1,
+            )
 
     def _draw_footer(
         self,
@@ -337,3 +339,33 @@ class ProfessionalHUD:
             thickness,
             cv2.LINE_AA,
         )
+
+
+def wrap_hint(text: str, max_chars: int, max_lines: int = 2) -> list[str]:
+    """Split a mode hint at " | " into at most ``max_lines`` lines of ``max_chars``."""
+    lines: list[str] = []
+    current = ""
+
+    for part in text.split(" | "):
+        candidate = part if not current else f"{current} | {part}"
+
+        if len(candidate) <= max_chars:
+            current = candidate
+            continue
+
+        if current:
+            lines.append(current)
+        current = part
+
+    if current:
+        lines.append(current)
+
+    lines = [line if len(line) <= max_chars else line[: max_chars - 3] + "..." for line in lines]
+
+    if len(lines) > max_lines:
+        kept = lines[:max_lines]
+        last = kept[-1]
+        kept[-1] = (last[: max_chars - 3] if len(last) > max_chars - 3 else last) + "..."
+        return kept
+
+    return lines

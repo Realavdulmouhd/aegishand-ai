@@ -110,7 +110,7 @@ class GestureSession:
         )
 
         self.gate = GestureGate(confirm_frames=gesture_confirm_frames, is_immediate=self._skips_confirmation)
-        self._last_logged_dispatch: tuple[str, bool, str] | None = None
+        self._last_logged_dispatch: tuple[str, bool] | None = None
 
     def process_frame(self, camera_frame: CameraFrame, result: HandTrackingResult) -> Any:
         """Handle one tracked frame and return the annotated preview image."""
@@ -250,7 +250,8 @@ class GestureSession:
             self._last_logged_dispatch = None
             return
 
-        signature = (dispatch_result.action_name, dispatch_result.executed, dispatch_result.message)
+        # The message is left out: cooldown messages change every frame.
+        signature = (dispatch_result.action_name, dispatch_result.executed)
 
         if signature == self._last_logged_dispatch:
             return
