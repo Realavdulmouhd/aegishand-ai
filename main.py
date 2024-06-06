@@ -35,7 +35,7 @@ from aegishand.gestures.two_hand_recognizer import TwoHandGestureRecognizer
 from aegishand.modes.mode_manager import ModeManager
 from aegishand.profiles.profile_manager import ProfileError, ProfileManager
 from aegishand.runtime.gesture_runtime import run_gesture_runtime
-from aegishand.safety.action_policy import ActionPolicyError
+from aegishand.safety.action_policy import ActionPolicy, ActionPolicyError
 from aegishand.safety.cooldown import CooldownManager
 from aegishand.startup import PERMISSION_PHRASE, ask_for_permission, parse_args
 from aegishand.ui.display import DisplayError
@@ -43,7 +43,19 @@ from aegishand.ui.hud import ProfessionalHUD
 from aegishand.vision.hand_tracker import HandTrackerError
 
 
-def show_startup_summary(settings: Settings, profile_manager: ProfileManager) -> None:
+def describe_safe_mode(enabled: bool, action_policy: ActionPolicy) -> str:
+    if not enabled:
+        return "Off"
+
+    high_risk = action_policy.high_risk_actions()
+
+    if not high_risk:
+        return "On (no actions are marked high risk, so nothing extra is blocked)"
+
+    return f"On (blocks {', '.join(high_risk)})"
+
+
+def show_startup_summary(settings: Settings, profile_manager: ProfileManager, action_policy: ActionPolicy) -> None:
     console = Console()
     safety_manager = build_safety_manager(settings)
 
@@ -63,9 +75,8 @@ def show_startup_summary(settings: Settings, profile_manager: ProfileManager) ->
     status_table.add_row("Active Profile", profile_manager.active_profile_name)
     status_table.add_row("Available Profiles", ", ".join(profile_manager.list_profiles()))
     status_table.add_row("Default Mode", profile_manager.active_profile.default_mode)
-    status_table.add_row("Action Cooldown", f"{settings.safety.action_cooldown_seconds:.2f}s")
     status_table.add_row("Gesture Confirmation", f"{settings.safety.gesture_confirm_frames} frames")
-    status_table.add_row("Safe Mode", "On (blocks actions marked high risk)" if safety_manager.safe_mode else "Off")
+    status_table.add_row("Safe Mode", describe_safe_mode(safety_manager.safe_mode, action_policy))
     status_table.add_row("Control Permission", "Required" if safety_manager.require_permission else "Not required")
     status_table.add_row("PyAutoGUI Fail-safe", "On" if settings.safety.pyautogui_failsafe else "OFF")
     status_table.add_row(
@@ -127,7 +138,7 @@ def main() -> int:
     logger.info("Application started")
     logger.info("Active profile: %s", profile_manager.active_profile_name)
 
-    show_startup_summary(settings, profile_manager)
+    show_startup_summary(settings, profile_manager, action_policy)
 
     mode_manager = ModeManager()
     mode_manager.set_mode(profile_manager.active_profile.default_mode)
@@ -218,7 +229,11 @@ def main() -> int:
             console.print("\n[bold cyan]Starting raw camera preview...[/bold cyan]")
             console.print("Press [bold]Q[/bold] or [bold]ESC[/bold] inside the camera window to close it.\n")
 
-            run_camera_preview(config=build_camera_config(settings), logger=logger)
+            run_camera_preview(
+                config=build_camera_config(settings),
+                logger=logger,
+                camera_timeout_seconds=settings.safety.camera_timeout_seconds,
+            )
 
     except (
         CameraStreamError,

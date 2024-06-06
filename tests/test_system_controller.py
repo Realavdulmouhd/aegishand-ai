@@ -48,6 +48,7 @@ def test_system_controller_previews_brightness_without_desktop_control() -> None
     assert result.executed is False
     assert "previewed" in result.message.lower()
 
+
 def test_system_controller_turns_on_pyautogui_failsafe(monkeypatch) -> None:
     import sys
     import types

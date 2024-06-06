@@ -6,7 +6,8 @@ from logging import Logger
 from typing import Any, Protocol
 
 from aegishand.camera.camera_stream import CameraFrame, CameraStream, CameraStreamConfig, CameraStreamError
-from aegishand.control.action_dispatcher import PAUSE_ACTIONS, ActionDispatcher, ActionDispatchResult
+from aegishand.control.action_dispatcher import ActionDispatcher, ActionDispatchResult
+from aegishand.control.actions import PAUSE_ACTIONS
 from aegishand.control.mouse_controller import MouseController
 from aegishand.control.system_controller import SystemController
 from aegishand.diagnostics.event_logger import DiagnosticEventLogger

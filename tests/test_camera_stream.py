@@ -49,6 +49,7 @@ def test_camera_config_rejects_invalid_fps() -> None:
     with pytest.raises(CameraStreamError):
         config.validate()
 
+
 def test_preview_loop_reads_keys_and_times_out_without_frames() -> None:
     from aegishand.camera.camera_stream import preview_loop
     from fakes import FakeCamera, FakeClock, FakeDisplay

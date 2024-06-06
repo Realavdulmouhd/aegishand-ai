@@ -48,6 +48,7 @@ def test_safe_mode_blocks_dangerous_action() -> None:
     assert safety.can_execute_action("dangerous_test", is_dangerous=True) is False
     assert "dangerous" in safety.last_block_reason.lower()
 
+
 def test_resume_is_blocked_when_permission_was_never_granted() -> None:
     manager = SafetyManager(safe_mode=True, require_permission=True)
 

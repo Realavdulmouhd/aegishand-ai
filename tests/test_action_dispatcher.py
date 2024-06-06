@@ -234,6 +234,7 @@ def test_two_hand_zoom_in_controls_presentation() -> None:
     assert result.action_name == "presentation_zoom_in"
     assert system.calls == ["presentation_zoom_in"]
 
+
 def test_peace_in_drawing_mode_does_not_click_desktop() -> None:
     dispatcher, mouse, _, _, mode_manager = make_dispatcher()
     mode_manager.set_mode("drawing")

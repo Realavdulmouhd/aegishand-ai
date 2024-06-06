@@ -39,3 +39,12 @@ def test_unknown_action_name_is_rejected(tmp_path: Path) -> None:
 def test_unknown_risk_level_is_rejected(tmp_path: Path) -> None:
     with pytest.raises(ActionPolicyError, match="extreme"):
         ActionPolicy.from_yaml(_write(tmp_path, "actions:\n  left_click:\n    risk: extreme\n"))
+
+
+def test_lists_high_risk_actions(tmp_path: Path) -> None:
+    policy = ActionPolicy.from_yaml(
+        _write(tmp_path, "actions:\n  security_lock:\n    risk: high\n  left_click:\n    risk: low\n")
+    )
+
+    assert policy.high_risk_actions() == ("security_lock",)
+    assert ActionPolicy.from_yaml("config/action_policies.yaml").high_risk_actions() == ()

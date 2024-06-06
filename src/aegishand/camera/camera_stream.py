@@ -212,8 +212,17 @@ def preview_loop(
             return
 
 
-def run_camera_preview(config: CameraStreamConfig, logger: Logger | None = None) -> None:
+def run_camera_preview(
+    config: CameraStreamConfig,
+    logger: Logger | None = None,
+    camera_timeout_seconds: float = 3.0,
+) -> None:
     display = OpenCVDisplay("AegisHand AI Camera Preview")
 
     with CameraStream(config=config, logger=logger) as camera:
-        preview_loop(camera=camera, display=display, camera_index=config.index)
+        preview_loop(
+            camera=camera,
+            display=display,
+            camera_index=config.index,
+            camera_timeout_seconds=camera_timeout_seconds,
+        )

@@ -70,5 +70,8 @@ class ActionPolicy:
     def risk_of(self, action_name: str) -> str:
         return self._risks.get(action_name, "low")
 
+    def high_risk_actions(self) -> tuple[str, ...]:
+        return tuple(sorted(name for name, risk in self._risks.items() if risk == "high"))
+
     def is_high_risk(self, action_name: str) -> bool:
         return self.risk_of(action_name) == "high"

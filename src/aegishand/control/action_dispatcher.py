@@ -8,6 +8,8 @@ from aegishand.control.actions import (
     LOCAL_ACTIONS,
     MOUSE_ACTIONS,
     ONCE_PER_HOLD_ACTIONS,
+    PAUSE_ACTIONS,
+    SECURITY_STATE_ACTIONS,
     SYSTEM_ACTIONS,
 )
 from aegishand.control.mouse_controller import CursorPosition
@@ -23,7 +25,6 @@ from aegishand.vision.landmark_utils import NormalizedLandmark
 WRIST = 0
 INDEX_TIP = 8
 TWO_HAND_GESTURES = frozenset({"two_hand_lock", "two_hand_zoom_in", "two_hand_zoom_out"})
-PAUSE_ACTIONS = frozenset({"pause_control", "emergency_pause"})
 NO_ACTION = frozenset({"none", "no_action", ""})
 
 # Other names a profile may use for an action.
@@ -271,7 +272,7 @@ class ActionDispatcher:
         if action_name in SYSTEM_ACTIONS:
             return self._execute_system_action(action_name)
 
-        if action_name in {"security_pause", "security_resume"}:
+        if action_name in SECURITY_STATE_ACTIONS:
             return self._execute_safety_action(action_name)
 
         if action_name in LOCAL_ACTIONS:
@@ -509,15 +510,10 @@ class ActionDispatcher:
         )
 
     def _resolve_action(self, active_mode: str, gesture_label: str) -> str:
-        action = None
+        if self.profile_manager is None:
+            return self._normalize_action(STOP_GESTURE_DEFAULTS.get(gesture_label, "no_action"))
 
-        if self.profile_manager is not None:
-            action = self.profile_manager.resolve_action(mode=active_mode, gesture=gesture_label)
-
-        if action in (None, "", "no_action"):
-            action = STOP_GESTURE_DEFAULTS.get(gesture_label, "no_action")
-
-        return self._normalize_action(action)
+        return self._normalize_action(self.profile_manager.resolve_action(mode=active_mode, gesture=gesture_label))
 
     def _active_mode(self) -> str:
         return str(self.mode_manager.get_mode().value).strip().lower()

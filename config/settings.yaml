@@ -71,7 +71,8 @@ logging:
 
 # Not used by the current runtime: data_collection, ml and dashboard below,
 # and runtime.debug, control.preferred_hand, safety.emergency_key (the
-# emergency key is E), safety.pause_on_no_hand,
+# emergency key is E), safety.action_cooldown_seconds (each action has its
+# own cooldown in the dispatcher), safety.pause_on_no_hand,
 # safety.dangerous_action_confirmation and diagnostics.log_*.
 data_collection:
   enabled: true

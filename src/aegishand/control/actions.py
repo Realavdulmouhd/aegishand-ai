@@ -38,7 +38,9 @@ SYSTEM_ACTIONS = frozenset(
 )
 
 # Actions that only change AegisHand's own state.
-SAFETY_ACTIONS = frozenset({"pause_control", "emergency_pause", "security_pause", "security_resume"})
+PAUSE_ACTIONS = frozenset({"pause_control", "emergency_pause"})
+SECURITY_STATE_ACTIONS = frozenset({"security_pause", "security_resume"})
+SAFETY_ACTIONS = PAUSE_ACTIONS | SECURITY_STATE_ACTIONS
 
 # Actions that only affect the preview window.
 LOCAL_ACTIONS = frozenset({"draw_air", "clear_canvas"})

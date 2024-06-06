@@ -48,6 +48,7 @@ def test_profile_manager_can_switch_profile() -> None:
     assert profile.name == "media"
     assert manager.active_profile_name == "media"
 
+
 def test_unmapped_gesture_does_nothing_in_drawing_mode() -> None:
     manager = ProfileManager.from_yaml(
         path=Path("config/gestures.yaml"),
