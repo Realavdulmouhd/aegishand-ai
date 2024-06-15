@@ -21,7 +21,7 @@ CameraStream ─▶ MediaPipeHandTracker ─▶ recognizers ─▶ GestureGate �
 | `vision/hand_tracker.py` | Runs MediaPipe and returns 21 normalized landmarks per hand. |
 | `gestures/finger_state.py`, `rule_based_recognizer.py` | Decide which fingers are extended and name a single-hand gesture. |
 | `gestures/two_hand_recognizer.py` | Names two-hand gestures: lock, zoom in, zoom out. |
-| `gestures/gesture_gate.py` | Confirms a new gesture only after N consecutive frames. Stop gestures and hand loss pass at once. |
+| `gestures/gesture_gate.py` | Confirms a new gesture only after N consecutive frames. Hand loss, gestures that pause in the current mode and mapped zoom events pass at once. The same gesture returning after a short dropout continues at once. |
 | `profiles/profile_manager.py` | Maps (profile, mode, gesture) to an action from `config/gestures.yaml`. Unmapped gestures map to no action, except the stop gestures. |
 | `control/actions.py` | The names of all actions and which of them fire once per hold. |
 | `control/action_dispatcher.py` | Runs the checks below in order and calls a controller only if all pass. |
@@ -38,19 +38,20 @@ CameraStream ─▶ MediaPipeHandTracker ─▶ recognizers ─▶ GestureGate �
 
 The dispatcher works through these in order and stops at the first one that says no:
 
-1. **Hand present.** Without a hand, continuous actions stop and a held drag is released.
+1. **Hand present.** Without a hand, continuous actions stop and a held drag is released. After `hold_release_frames` (3) frames without a hand, once-per-hold actions are re-armed.
 2. **Profile mapping.** The active profile must map the gesture in the current mode.
 3. **Pause gestures.** `pause_control` and `emergency_pause` run at once. They only reduce control.
 4. **Confidence.** The gesture's confidence must be at least 0.70.
-5. **Once per hold.** Discrete actions (clicks, media keys, slide controls, security actions, clearing the canvas) run on the first confirmed frame of a hold and not again until the gesture changes.
-6. **Safety manager.** Emergency stop blocks everything. Without granted permission, desktop actions are blocked. In safe mode, actions marked `risk: high` are blocked.
-7. **Cooldown.** Each action has a minimum interval. Volume and brightness repeat under it while the gesture is held.
+5. **Once per hold.** Discrete actions (clicks, media keys, slide controls, security actions, clearing the canvas) run on the first confirmed frame of a hold and not again until the gesture changes or the hand has been gone for `hold_release_frames`.
+6. **Safety manager.** Emergency stop and pause block everything. Without granted permission, desktop actions are blocked. In safe mode, actions marked `risk: high` are blocked.
+7. **Cooldown.** Each action has a minimum interval. Volume and brightness repeat under it while the gesture is held. A discrete action blocked only by its cooldown may still fire later in the same hold.
 8. **Controller.** Without desktop permission the controllers return a preview result and never import PyAutoGUI.
 
 ### Failure handling
 
-- **Camera gives no frame.** Continuous actions stop, the gesture gate resets, and keys are still read. After `safety.camera_timeout_seconds` without a frame the loop raises `CameraStreamError`.
+- **Camera gives no frame.** The frame counts as hand loss: continuous actions stop and keys are still read. After `safety.camera_timeout_seconds` without a frame the loop raises `CameraStreamError`.
 - **Error inside the loop.** A `finally` block releases any held mouse button before the error propagates.
+- **PyAutoGUI fail-safe.** Calls that hit the fail-safe raise `MouseControllerError` or `SystemControllerError`, which `main.py` reports. Releasing a held button is retried once with the fail-safe check off for that call.
 - **Mode change, pause, emergency stop.** Each releases a held mouse button.
 
 ## Foundation modules not on the live path

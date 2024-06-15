@@ -41,13 +41,13 @@ Event log and HUD                 diagnostics/event_logger.py, ui/hud.py
 
 `runtime/gesture_runtime.py` ties these together. Each step can say no:
 
-- A new gesture must be seen in 3 consecutive frames before it can act (`safety.gesture_confirm_frames`). Losing the hand, a fist and the two-hand lock take effect on the first frame, because they only stop or pause.
+- A new gesture must be seen in 3 consecutive frames before it can act (`safety.gesture_confirm_frames`). Losing the hand, and any gesture that pauses control in the current mode, take effect on the first frame. A two-hand zoom mapped to a presentation zoom also acts at once, because the recognizer already measures it across two frames. If the hand drops out for up to 3 frames and returns with the same gesture, that gesture carries on without a new wait.
 - A gesture does only what the active profile maps for the current mode. An unmapped gesture does nothing, except that a fist pauses and the two-hand lock pauses even in a mode the profile leaves out.
-- Clicks, media keys, slide controls and security actions fire once per gesture hold. Holding the gesture does not repeat them. Volume and brightness steps repeat under a cooldown.
-- The safety manager blocks every action after an emergency stop, every desktop action until permission is granted, and, in safe mode, any action marked `risk: high` in `config/action_policies.yaml`. No action is marked high by default.
+- Clicks, media keys, slide controls and security actions fire once per gesture hold. They fire again after you change gesture or the hand is out of view for 3 frames. One that is held back by its cooldown fires when the cooldown ends, still once per hold. Volume and brightness steps repeat under a cooldown.
+- The safety manager blocks every action after an emergency stop or while control is paused, every desktop action until permission is granted, and, in safe mode, any action marked `risk: high` in `config/action_policies.yaml`. No action is marked high by default.
 - PyAutoGUI is imported only after you start with `--cursor --control` and type the permission phrase. Without that, cursor targets and actions are only previewed.
 
-A held mouse button is released when the hand leaves the frame, the camera stops sending frames, you change mode, pause, trigger the emergency stop, close the window or the loop fails with an error.
+A held mouse button is released when the hand leaves the frame, the camera stops sending frames, you change mode, pause, trigger the emergency stop, close the window or the loop fails with an error. If the PyAutoGUI fail-safe corner stops control during a drag, the release is retried once with the fail-safe check turned off for that one call.
 
 These rules are checked by automated tests with simulated hands, cameras and controllers. They have not been measured on real hardware; see [What the tests do not show](#what-the-tests-do-not-show).
 
