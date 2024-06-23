@@ -219,14 +219,7 @@ class ActionDispatcher:
                 preview_only=True,
             )
 
-        result = self._execute_action(action_name, hand)
-
-        if result.cooling_down and action_name in ONCE_PER_HOLD_ACTIONS:
-            # Still waiting for the cooldown: let a later frame of the same
-            # hold try again instead of using up the hold.
-            self._held = None
-
-        return result
+        return self._execute_action(action_name, hand)
 
     def action_for(self, gesture_label: str) -> str:
         """The action this gesture maps to in the current mode, without running it."""
@@ -423,7 +416,9 @@ class ActionDispatcher:
         )
 
     def _drag(self, mouse: MouseControlPort, index_tip: NormalizedLandmark, start: bool) -> ActionDispatchResult:
-        if not self._can_execute("drag"):
+        name = "drag" if start else "update_drag"
+
+        if not self._can_execute(name, is_dangerous=self.action_policy.is_high_risk("drag")):
             self._end_drag_if_needed()
             return self._result(
                 "drag_preview",
@@ -494,8 +489,8 @@ class ActionDispatcher:
             if scroll_amount == 0:
                 scroll_amount = -self.config.min_scroll_step if delta_y > 0 else self.config.min_scroll_step
 
-        if not self._can_execute("scroll"):
-            return self._blocked("scroll")
+        if not self._can_execute(action_name, is_dangerous=self.action_policy.is_high_risk("scroll")):
+            return self._blocked(action_name)
 
         if not self.cooldown_manager.use_if_ready("scroll", cooldown_seconds=self.config.scroll_cooldown_seconds):
             return self._result("scroll", False, "Scroll cooldown active.", preview_only=True)
@@ -510,10 +505,16 @@ class ActionDispatcher:
         )
 
     def _resolve_action(self, active_mode: str, gesture_label: str) -> str:
-        if self.profile_manager is None:
-            return self._normalize_action(STOP_GESTURE_DEFAULTS.get(gesture_label, "no_action"))
+        action = None
 
-        return self._normalize_action(self.profile_manager.resolve_action(mode=active_mode, gesture=gesture_label))
+        if self.profile_manager is not None:
+            action = self.profile_manager.resolve_action(mode=active_mode, gesture=gesture_label)
+
+        # Also covers a profile that maps a stop gesture to "no_action" or "".
+        if action in (None, "", "no_action"):
+            action = STOP_GESTURE_DEFAULTS.get(gesture_label, "no_action")
+
+        return self._normalize_action(action)
 
     def _active_mode(self) -> str:
         return str(self.mode_manager.get_mode().value).strip().lower()

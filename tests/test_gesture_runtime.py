@@ -308,4 +308,54 @@ def test_held_volume_gesture_does_not_log_every_cooldown_frame() -> None:
     run_session_loop(session, FakeCamera([make_frame() for _ in range(10)]), FakeTracker(), display, clock=FakeClock(0))
 
     # One event when it runs, one when the cooldown starts holding it back.
-    assert len(events.of_type("action_dispatch")) <= 2
+    assert len(events.of_type("action_dispatch")) == 2
+
+
+def test_dropout_of_exactly_the_release_length_needs_full_confirmation() -> None:
+    mouse = FakeMouse()
+    session, _, _ = make_session([GestureType.PEACE], mouse=mouse, confirm_frames=3)
+    session.dispatcher.config = replace(session.dispatcher.config, click_cooldown_seconds=0.0)
+    hand = (FakeHand(),)
+    tracker = ScriptedTracker([hand] * 5 + [()] * 3 + [hand])
+    recognizer_script = [GestureType.PEACE] * 5 + [GestureType.PEACE] + [GestureType.UNKNOWN] * 4
+    session.recognizer = ScriptedRecognizer(recognizer_script)
+    display = FakeDisplay([NO_KEY] * 12 + [ord("q")])
+
+    run_session_loop(session, FakeCamera([make_frame() for _ in range(12)]), tracker, display, clock=FakeClock(0))
+
+    assert mouse.left_clicks == 1
+
+
+def test_brief_hand_exit_with_real_cooldown_does_not_click_twice(monkeypatch: pytest.MonkeyPatch) -> None:
+    import aegishand.safety.cooldown as cooldown_module
+
+    video_time = FakeClock(step=0.0)
+    monkeypatch.setattr(cooldown_module.time, "monotonic", lambda: video_time.now)
+
+    def next_frame() -> None:
+        video_time.now += 1 / 30
+
+    mouse = FakeMouse()
+    session, _, _ = make_session([GestureType.PEACE], mouse=mouse, confirm_frames=3)
+    hand = (FakeHand(),)
+    tracker = ScriptedTracker([hand] * 5 + [()] * 3 + [hand] * 30)
+    display = FakeDisplay([NO_KEY] * 38 + [ord("q")], on_poll=next_frame)
+
+    run_session_loop(session, FakeCamera([make_frame() for _ in range(38)]), tracker, display, clock=FakeClock(0))
+
+    # The default click cooldown (0.55 s) has not passed: the new hold is used up, not retried.
+    assert mouse.left_clicks == 1
+
+
+def test_reason_change_is_logged_even_when_action_and_outcome_stay_the_same() -> None:
+    events = RecordingEventLogger()
+    session, safety, _ = make_session([GestureType.PEACE], mouse=FakeMouse(), event_logger=events)
+    safety.pause_control()
+    display = FakeDisplay([NO_KEY, NO_KEY, NO_KEY, NO_KEY, ord("q")])
+
+    run_session_loop(session, FakeCamera([make_frame() for _ in range(4)]), FakeTracker(), display, clock=FakeClock(0))
+
+    messages = [event[1] for event in events.of_type("action_dispatch")]
+    # Blocked because paused, then "already handled" for the rest of the hold.
+    assert len(messages) == 2
+    assert "paused" in messages[0]

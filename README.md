@@ -41,10 +41,10 @@ Event log and HUD                 diagnostics/event_logger.py, ui/hud.py
 
 `runtime/gesture_runtime.py` ties these together. Each step can say no:
 
-- A new gesture must be seen in 3 consecutive frames before it can act (`safety.gesture_confirm_frames`). Losing the hand, and any gesture that pauses control in the current mode, take effect on the first frame. A two-hand zoom mapped to a presentation zoom also acts at once, because the recognizer already measures it across two frames. If the hand drops out for up to 3 frames and returns with the same gesture, that gesture carries on without a new wait.
+- A new gesture must be seen in 3 consecutive frames before it can act (`safety.gesture_confirm_frames`). Losing the hand, and any gesture that pauses control in the current mode, take effect on the first frame. A two-hand zoom mapped to a presentation zoom also acts at once, because the recognizer already measures it across two frames. If the hand drops out for 1 or 2 frames and returns with the same gesture, that gesture carries on without a new wait.
 - A gesture does only what the active profile maps for the current mode. An unmapped gesture does nothing, except that a fist pauses and the two-hand lock pauses even in a mode the profile leaves out.
-- Clicks, media keys, slide controls and security actions fire once per gesture hold. They fire again after you change gesture or the hand is out of view for 3 frames. One that is held back by its cooldown fires when the cooldown ends, still once per hold. Volume and brightness steps repeat under a cooldown.
-- The safety manager blocks every action after an emergency stop or while control is paused, every desktop action until permission is granted, and, in safe mode, any action marked `risk: high` in `config/action_policies.yaml`. No action is marked high by default.
+- Clicks, media keys, slide controls and security actions fire once per gesture hold. They fire again after you change gesture or the hand is out of view for 3 frames. An attempt blocked by the action's cooldown still counts as the one for that hold. Volume and brightness steps repeat under a cooldown.
+- The safety manager blocks every desktop action after an emergency stop, while control is paused and until permission is granted, and, in safe mode, any action marked `risk: high` in `config/action_policies.yaml`. No action is marked high by default. Air drawing and clearing the canvas only affect the preview window and are not blocked.
 - PyAutoGUI is imported only after you start with `--cursor --control` and type the permission phrase. Without that, cursor targets and actions are only previewed.
 
 A held mouse button is released when the hand leaves the frame, the camera stops sending frames, you change mode, pause, trigger the emergency stop, close the window or the loop fails with an error. If the PyAutoGUI fail-safe corner stops control during a drag, the release is retried once with the fail-safe check turned off for that one call.
@@ -104,7 +104,7 @@ The application asks you to type `ENABLE AEGISHAND CONTROL` before allowing real
 
 | Key | Effect |
 | --- | --- |
-| `E` | Emergency stop. Blocks all actions until you restart. |
+| `E` | Emergency stop. Blocks all desktop actions until you restart. |
 | `P` | Pause, or resume if permission was granted |
 | `M` | Next mode |
 | `1`–`7` | Mouse, scroll, media, volume, presentation, drawing, developer demo |

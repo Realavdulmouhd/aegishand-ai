@@ -411,7 +411,7 @@ def test_hand_loss_still_releases_drag_at_once() -> None:
     assert mouse.drag_active is False
 
 
-def test_click_blocked_by_cooldown_fires_later_in_the_same_hold() -> None:
+def test_click_blocked_by_cooldown_uses_up_the_hold() -> None:
     from dataclasses import replace
 
     dispatcher, mouse, _, _, _ = make_dispatcher()
@@ -419,10 +419,47 @@ def test_click_blocked_by_cooldown_fires_later_in_the_same_hold() -> None:
     dispatcher.cooldown_manager.mark_used("left_click")
 
     _press(dispatcher, GestureType.PEACE)
-    assert mouse.left_clicks == 0
-
     dispatcher.cooldown_manager.reset("left_click")
     _press(dispatcher, GestureType.PEACE)
-    _press(dispatcher, GestureType.PEACE)
 
-    assert mouse.left_clicks == 1
+    assert mouse.left_clicks == 0
+
+
+def test_stop_gesture_mapped_to_no_action_still_pauses(tmp_path) -> None:
+    profile_path = tmp_path / "gestures.yaml"
+    profile_path.write_text(
+        "profiles:\n  default:\n    default_mode: mouse\n    modes:\n      mouse:\n"
+        '        fist: "no_action"\n        two_hand_lock: ""\n',
+        encoding="utf-8",
+    )
+    dispatcher, _, _, safety, _ = make_dispatcher()
+    dispatcher.profile_manager = ProfileManager.from_yaml(path=profile_path, active_profile="default")
+
+    _press(dispatcher, GestureType.FIST)
+    assert safety.control_enabled is False
+
+    safety.resume_control()
+    dispatcher.dispatch(gesture=RecognizedGesture(GestureType.TWO_HAND_LOCK, confidence=0.95), hand=None)
+    assert safety.control_enabled is False
+
+
+def test_safe_mode_checks_scroll_and_drag_variants_on_the_gesture_path(tmp_path) -> None:
+    from aegishand.safety.action_policy import ActionPolicy
+
+    profile_path = tmp_path / "gestures.yaml"
+    profile_path.write_text(
+        "profiles:\n  default:\n    default_mode: mouse\n    modes:\n      mouse:\n"
+        '        open_palm: "scroll_up"\n        pinch: "update_drag"\n',
+        encoding="utf-8",
+    )
+    dispatcher, mouse, _, safety, _ = make_dispatcher()
+    dispatcher.profile_manager = ProfileManager.from_yaml(path=profile_path, active_profile="default")
+    safety.safe_mode = True
+    dispatcher.action_policy = ActionPolicy({"update_drag": "high", "scroll_up": "high"})
+
+    for _ in range(2):
+        _press(dispatcher, GestureType.OPEN_PALM)
+    drag = dispatcher.dispatch(gesture=RecognizedGesture(GestureType.PINCH, confidence=0.9), hand=make_hand())
+
+    assert mouse.scroll_amounts == []
+    assert drag.executed is False

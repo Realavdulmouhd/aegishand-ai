@@ -25,20 +25,24 @@ class GestureGate:
     ``is_immediate`` returns True (by default: hand loss, fist, two-hand lock)
     are confirmed at once.
 
-    If the hand drops out for at most ``confirm_frames`` frames and comes back
-    with the gesture it had before, that gesture continues at once instead of
-    being confirmed again.
+    If the hand drops out for at most ``max_dropout_frames`` frames and comes
+    back with the gesture it had before, that gesture continues at once
+    instead of being confirmed again. Keep this below the dispatcher's
+    ``hold_release_frames``, so a gesture that skips confirmation is never
+    also treated as a new hold.
     """
 
     def __init__(
         self,
         confirm_frames: int = 3,
         is_immediate: Callable[[RecognizedGesture], bool] | None = None,
+        max_dropout_frames: int = 2,
     ) -> None:
         if confirm_frames < 1:
             raise ValueError("confirm_frames must be at least 1.")
 
         self.confirm_frames = confirm_frames
+        self.max_dropout_frames = max_dropout_frames
         self.is_immediate = is_immediate or (lambda gesture: gesture.gesture in IMMEDIATE_GESTURES)
         self._confirmed: RecognizedGesture | None = None
         self._candidate: GestureType | None = None
@@ -93,7 +97,7 @@ class GestureGate:
 
         self._dropout_frames += 1
 
-        if self._dropout_frames > self.confirm_frames:
+        if self._dropout_frames > self.max_dropout_frames:
             self._before_dropout = None
 
     def _continues_after_dropout(self, gesture_type: GestureType) -> bool:
