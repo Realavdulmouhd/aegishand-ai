@@ -14,7 +14,7 @@ from aegishand.control.actions import (
 )
 from aegishand.control.mouse_controller import CursorPosition
 from aegishand.control.system_controller import SystemActionResult
-from aegishand.gestures.gesture_types import RecognizedGesture
+from aegishand.gestures.gesture_types import GestureType, RecognizedGesture
 from aegishand.modes.mode_manager import ModeManager
 from aegishand.profiles.profile_manager import STOP_GESTURE_DEFAULTS, ProfileManager
 from aegishand.safety.action_policy import ActionPolicy
@@ -168,7 +168,9 @@ class ActionDispatcher:
 
         gesture_label = gesture.label
 
-        if hand is None and gesture_label not in TWO_HAND_GESTURES:
+        # A "no hand" gesture counts as hand loss even if a hand object is
+        # passed, e.g. while the gate is still confirming a returning hand.
+        if gesture.gesture is GestureType.NO_HAND or (hand is None and gesture_label not in TWO_HAND_GESTURES):
             self._note_missing_hand()
             return self._result("none", False, "No hand detected.", preview_only=True)
 
@@ -220,6 +222,11 @@ class ActionDispatcher:
             )
 
         return self._execute_action(action_name, hand)
+
+    def keep_hold_across_mode_change(self) -> None:
+        """Treat the gesture held now as already handled in the new mode."""
+        if self._held is not None:
+            self._held = (self._active_mode(), self._held[1])
 
     def action_for(self, gesture_label: str) -> str:
         """The action this gesture maps to in the current mode, without running it."""
@@ -510,8 +517,9 @@ class ActionDispatcher:
         if self.profile_manager is not None:
             action = self.profile_manager.resolve_action(mode=active_mode, gesture=gesture_label)
 
-        # Also covers a profile that maps a stop gesture to "no_action" or "".
-        if action in (None, "", "no_action"):
+        # Also covers a profile that maps a stop gesture to nothing: YAML null,
+        # "none", "no_action" or "".
+        if action is None or self._normalize_action(action) in NO_ACTION:
             action = STOP_GESTURE_DEFAULTS.get(gesture_label, "no_action")
 
         return self._normalize_action(action)

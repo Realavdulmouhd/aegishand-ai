@@ -41,6 +41,9 @@ class GestureGate:
         if confirm_frames < 1:
             raise ValueError("confirm_frames must be at least 1.")
 
+        if max_dropout_frames < 0:
+            raise ValueError("max_dropout_frames cannot be negative.")
+
         self.confirm_frames = confirm_frames
         self.max_dropout_frames = max_dropout_frames
         self.is_immediate = is_immediate or (lambda gesture: gesture.gesture in IMMEDIATE_GESTURES)
@@ -55,8 +58,13 @@ class GestureGate:
             self._track_dropout()
         elif self._continues_after_dropout(gesture.gesture):
             return self._confirm(gesture)
-        else:
-            self._before_dropout = None
+        elif self._before_dropout is not None:
+            # A misread frame while the hand comes back counts toward the
+            # dropout window instead of ending it at once.
+            self._dropout_frames += 1
+
+            if self._dropout_frames > self.max_dropout_frames:
+                self._before_dropout = None
 
         if gesture.gesture is GestureType.NO_HAND or self.is_immediate(gesture):
             self._confirmed = gesture
@@ -80,6 +88,20 @@ class GestureGate:
             return RecognizedGesture.unknown(finger_state=gesture.finger_state)
 
         return self._confirmed
+
+    @property
+    def confirming(self) -> GestureType | None:
+        """The gesture waiting for confirmation, if any."""
+        if self._candidate is None or self._candidate_frames >= self.confirm_frames:
+            return None
+
+        if self._confirmed is not None and self._confirmed.gesture == self._candidate:
+            return None
+
+        if self._candidate in (GestureType.NO_HAND, GestureType.UNKNOWN):
+            return None
+
+        return self._candidate
 
     def reset(self) -> None:
         self._confirmed = None

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable
 from logging import Logger
@@ -218,6 +219,7 @@ class GestureSession:
 
     def _after_mode_change(self, new_mode: Any, message: str) -> None:
         self.release_held_input()
+        self.dispatcher.keep_hold_across_mode_change()
 
         if self.air_canvas is not None:
             self.air_canvas.lift_pen()
@@ -255,9 +257,9 @@ class GestureSession:
             self._last_logged_dispatch = None
             return
 
-        # Cooldown messages carry a countdown that changes every frame, so
-        # they are compared by kind, not by text.
-        reason = "cooling down" if dispatch_result.cooling_down else dispatch_result.message
+        # Messages such as "cooling down for 0.31s" or "Scrolled 36." change
+        # every frame; compare them with the numbers masked.
+        reason = re.sub(r"-?\d+(\.\d+)?", "#", dispatch_result.message)
         signature = (dispatch_result.action_name, dispatch_result.executed, reason)
 
         if signature == self._last_logged_dispatch:
@@ -289,6 +291,10 @@ class GestureSession:
 
         cursor = dispatch_result.cursor_position
         warning = dispatch_result.message
+        pending = self.gate.confirming
+
+        if pending is not None:
+            warning = f"Confirming {pending.value}..."
 
         if safety.emergency_stopped:
             warning = "EMERGENCY STOP ACTIVE. Restart runtime before controlling again."

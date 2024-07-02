@@ -359,3 +359,70 @@ def test_reason_change_is_logged_even_when_action_and_outcome_stay_the_same() ->
     # Blocked because paused, then "already handled" for the rest of the hold.
     assert len(messages) == 2
     assert "paused" in messages[0]
+
+
+def _click_session() -> tuple[GestureSession, FakeMouse]:
+    mouse = FakeMouse()
+    session, _, _ = make_session([GestureType.PEACE], mouse=mouse, confirm_frames=3)
+    session.dispatcher.config = replace(session.dispatcher.config, click_cooldown_seconds=0.0)
+    return session, mouse
+
+
+def test_misread_frame_on_hand_reentry_does_not_click_again() -> None:
+    session, mouse = _click_session()
+    hand = (FakeHand(),)
+    session.recognizer = ScriptedRecognizer(
+        [GestureType.PEACE] * 3 + [GestureType.THREE_FINGERS] + [GestureType.PEACE] * 4
+    )
+    tracker = ScriptedTracker([hand] * 3 + [()] + [hand] * 5)
+    display = FakeDisplay([NO_KEY] * 9 + [ord("q")])
+
+    run_session_loop(session, FakeCamera([make_frame() for _ in range(9)]), tracker, display, clock=FakeClock(0))
+
+    assert mouse.left_clicks == 1
+
+
+def test_mode_change_does_not_fire_the_held_gesture_in_the_new_mode() -> None:
+    session, _ = _click_session()
+    system = _Slides()
+    session.dispatcher.system = system
+    session.recognizer = ScriptedRecognizer([GestureType.INDEX_POINT])
+    display = FakeDisplay([NO_KEY, NO_KEY, NO_KEY, ord("5"), NO_KEY, NO_KEY, ord("q")])
+
+    run_session_loop(session, FakeCamera([make_frame() for _ in range(6)]), FakeTracker(), display, clock=FakeClock(0))
+
+    assert system.calls == []
+
+
+def test_varying_scroll_amounts_are_logged_once() -> None:
+    events = RecordingEventLogger()
+    mouse = FakeMouse()
+    session, _, _ = make_session([GestureType.OPEN_PALM], mouse=mouse, event_logger=events, mode="scroll")
+    session.dispatcher.config = replace(session.dispatcher.config, scroll_cooldown_seconds=0.0)
+    wrist_heights = [0.30, 0.36, 0.44, 0.49, 0.58, 0.62, 0.71, 0.75]
+
+    def hand_at(y: float) -> FakeHand:
+        from aegishand.vision.landmark_utils import NormalizedLandmark
+
+        return FakeHand(landmarks=tuple(NormalizedLandmark(index=i, x=0.4, y=y, z=0.0) for i in range(21)))
+
+    tracker = ScriptedTracker([(hand_at(y),) for y in wrist_heights])
+    display = FakeDisplay([NO_KEY] * len(wrist_heights) + [ord("q")])
+
+    run_session_loop(
+        session, FakeCamera([make_frame() for _ in wrist_heights]), tracker, display, clock=FakeClock(0)
+    )
+
+    scrolled = [event for event in events.of_type("action_dispatch") if event[2]["executed"]]
+    assert len(mouse.scroll_amounts) >= 5
+    assert len(scrolled) == 1
+
+
+def test_hud_says_confirming_while_a_gesture_is_pending() -> None:
+    session, _ = _click_session()
+    hud = session.hud
+    display = FakeDisplay([NO_KEY, ord("q")])
+
+    run_session_loop(session, FakeCamera([make_frame()]), FakeTracker(), display, clock=FakeClock(0))
+
+    assert "confirming" in hud.last_status.warning.lower()

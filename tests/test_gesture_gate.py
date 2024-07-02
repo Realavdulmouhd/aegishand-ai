@@ -83,3 +83,32 @@ def test_long_dropout_requires_full_confirmation_again() -> None:
         gate.update(g(GestureType.NO_HAND, 0.0))
 
     assert gate.update(g(GestureType.INDEX_POINT)).gesture is not GestureType.INDEX_POINT
+
+
+def test_one_misread_frame_after_dropout_keeps_the_continuation() -> None:
+    gate = GestureGate(confirm_frames=3, max_dropout_frames=2)
+    for _ in range(3):
+        gate.update(g(GestureType.PEACE))
+    gate.update(g(GestureType.NO_HAND, 0.0))
+    gate.update(g(GestureType.THREE_FINGERS))
+
+    assert gate.update(g(GestureType.PEACE)).gesture is GestureType.PEACE
+
+
+def test_negative_dropout_window_is_rejected() -> None:
+    import pytest
+
+    with pytest.raises(ValueError):
+        GestureGate(confirm_frames=3, max_dropout_frames=-1)
+
+
+def test_gate_reports_when_it_is_confirming() -> None:
+    gate = GestureGate(confirm_frames=3)
+    gate.update(g(GestureType.PEACE))
+
+    assert gate.confirming is GestureType.PEACE
+
+    gate.update(g(GestureType.PEACE))
+    gate.update(g(GestureType.PEACE))
+
+    assert gate.confirming is None

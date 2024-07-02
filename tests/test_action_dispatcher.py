@@ -429,7 +429,8 @@ def test_stop_gesture_mapped_to_no_action_still_pauses(tmp_path) -> None:
     profile_path = tmp_path / "gestures.yaml"
     profile_path.write_text(
         "profiles:\n  default:\n    default_mode: mouse\n    modes:\n      mouse:\n"
-        '        fist: "no_action"\n        two_hand_lock: ""\n',
+        '        fist: "no_action"\n        two_hand_lock: ""\n      media:\n        fist: ~\n'
+        "        two_hand_lock: none\n      volume:\n        fist:\n",
         encoding="utf-8",
     )
     dispatcher, _, _, safety, _ = make_dispatcher()
@@ -438,6 +439,17 @@ def test_stop_gesture_mapped_to_no_action_still_pauses(tmp_path) -> None:
     _press(dispatcher, GestureType.FIST)
     assert safety.control_enabled is False
 
+    safety.resume_control()
+    dispatcher.dispatch(gesture=RecognizedGesture(GestureType.TWO_HAND_LOCK, confidence=0.95), hand=None)
+    assert safety.control_enabled is False
+
+    for mode in ("media", "volume"):
+        dispatcher.mode_manager.set_mode(mode)
+        safety.resume_control()
+        _press(dispatcher, GestureType.FIST)
+        assert safety.control_enabled is False, mode
+
+    dispatcher.mode_manager.set_mode("media")
     safety.resume_control()
     dispatcher.dispatch(gesture=RecognizedGesture(GestureType.TWO_HAND_LOCK, confidence=0.95), hand=None)
     assert safety.control_enabled is False

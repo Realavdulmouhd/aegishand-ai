@@ -45,9 +45,12 @@ The dispatcher works through these in order and stops at the first one that says
 5. **Once per hold.** Discrete actions (clicks, media keys, slide controls, security actions, clearing the canvas) run on the first confirmed frame of a hold and not again until the gesture changes or the hand has been gone for `hold_release_frames`.
 6. **Safety manager.** Emergency stop and pause block every desktop action. Without granted permission, desktop actions are blocked. In safe mode, actions marked `risk: high` are blocked.
 7. **Cooldown.** Each action has a minimum interval. Volume and brightness repeat under it while the gesture is held. A discrete action blocked by its cooldown has used up its hold.
-Local actions (`draw_air`, `clear_canvas`) affect only the preview window and skip steps 6 and 7.
 
 8. **Controller.** Without desktop permission the controllers return a preview result and never import PyAutoGUI.
+
+Local actions (`draw_air`, `clear_canvas`) affect only the preview window and skip steps 6 and 7. `security_pause` and `security_resume` change AegisHand's own state and skip step 6; resume still requires permission that was granted earlier.
+
+Changing mode while a gesture is held does not fire that gesture's action in the new mode; the gesture has to change first.
 
 ### Failure handling
 
