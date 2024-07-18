@@ -159,7 +159,7 @@ python -m pytest
 python tools\health_check.py
 ```
 
-The health check confirms that the expected files exist and that the settings, gesture profiles and action policies load. It does not change any files, and it does not measure recognition reliability.
+Do not assume either command passes on a fresh checkout until the current commit has been tested. The health check confirms that the expected files exist and that the settings, gesture profiles and action policies load. It does not change any files, and it does not measure recognition reliability.
 
 For development, install the checkers as well:
 
