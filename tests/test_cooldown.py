@@ -40,3 +40,15 @@ def test_custom_cooldown_can_be_shorter() -> None:
     time.sleep(0.02)
 
     assert cooldown.is_ready("test_action", cooldown_seconds=0.01) is True
+
+
+def test_cooldown_reads_time_from_the_given_clock() -> None:
+    now = [100.0]
+    cooldown = CooldownManager(default_seconds=1.0, clock=lambda: now[0])
+
+    assert cooldown.use_if_ready("left_click") is True
+    now[0] = 100.5
+    assert cooldown.use_if_ready("left_click") is False
+    assert cooldown.remaining_seconds("left_click") == 0.5
+    now[0] = 101.0
+    assert cooldown.use_if_ready("left_click") is True
