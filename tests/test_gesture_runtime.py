@@ -39,6 +39,7 @@ def make_session(
     air_canvas: AirCanvas | None = None,
     mode: str = "mouse",
     confirm_frames: int = 1,
+    cooldown: CooldownManager | None = None,
 ) -> tuple[GestureSession, SafetyManager, ModeManager]:
     mode_manager = ModeManager()
     mode_manager.set_mode(mode)
@@ -49,7 +50,7 @@ def make_session(
         mode_manager=mode_manager,
         profile_manager=ProfileManager.from_yaml(path="config/gestures.yaml", active_profile="default"),
         safety_manager=safety,
-        cooldown_manager=CooldownManager(default_seconds=0.0),
+        cooldown_manager=cooldown or CooldownManager(default_seconds=0.0),
         recognizer=ScriptedRecognizer(gestures),
         two_hand_recognizer=NoTwoHands(),
         hud=PassThroughHUD(),
@@ -326,17 +327,15 @@ def test_dropout_of_exactly_the_release_length_needs_full_confirmation() -> None
     assert mouse.left_clicks == 1
 
 
-def test_brief_hand_exit_with_real_cooldown_does_not_click_twice(monkeypatch: pytest.MonkeyPatch) -> None:
-    import aegishand.safety.cooldown as cooldown_module
-
+def test_brief_hand_exit_with_real_cooldown_does_not_click_twice() -> None:
     video_time = FakeClock(step=0.0)
-    monkeypatch.setattr(cooldown_module.time, "monotonic", lambda: video_time.now)
 
     def next_frame() -> None:
         video_time.now += 1 / 30
 
     mouse = FakeMouse()
-    session, _, _ = make_session([GestureType.PEACE], mouse=mouse, confirm_frames=3)
+    cooldown = CooldownManager(default_seconds=0.0, clock=lambda: video_time.now)
+    session, _, _ = make_session([GestureType.PEACE], mouse=mouse, confirm_frames=3, cooldown=cooldown)
     hand = (FakeHand(),)
     tracker = ScriptedTracker([hand] * 5 + [()] * 3 + [hand] * 30)
     display = FakeDisplay([NO_KEY] * 38 + [ord("q")], on_poll=next_frame)
