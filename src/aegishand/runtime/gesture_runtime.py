@@ -57,6 +57,10 @@ class HUD(Protocol):
     def draw(self, frame: Any, result: HandTrackingResult, status: HUDStatus) -> Any: ...
 
 
+class StepRecorder(Protocol):
+    def record(self, timestamp: float, result: HandTrackingResult | None, key: int) -> None: ...
+
+
 class EventLogger(Protocol):
     enabled: bool
 
@@ -342,6 +346,7 @@ def run_session_loop(
     display: Display,
     camera_timeout_seconds: float = DEFAULT_CAMERA_TIMEOUT_SECONDS,
     clock: Callable[[], float] = time.monotonic,
+    recorder: StepRecorder | None = None,
 ) -> None:
     """
     Run frames through the session until the user closes the window.
@@ -349,7 +354,8 @@ def run_session_loop(
     Keys are read on every pass, including passes without a camera frame, so
     E and Q keep working when the camera stalls. If no frame arrives for
     ``camera_timeout_seconds`` the loop raises CameraStreamError. A held mouse
-    button is released however the loop ends.
+    button is released however the loop ends. A ``recorder`` receives each
+    pass's time, tracking result and key.
     """
     last_frame_time = clock()
     missing_frame_logged = False
@@ -357,12 +363,14 @@ def run_session_loop(
     try:
         while True:
             camera_frame = camera.read()
+            result: HandTrackingResult | None = None
 
             if camera_frame is None:
                 session.handle_missing_frame(first_in_gap=not missing_frame_logged)
                 missing_frame_logged = True
+                now = clock()
 
-                if clock() - last_frame_time >= camera_timeout_seconds:
+                if now - last_frame_time >= camera_timeout_seconds:
                     raise CameraStreamError(
                         f"Camera delivered no frames for {camera_timeout_seconds:.1f}s. "
                         "Check the connection or camera permission."
@@ -370,11 +378,14 @@ def run_session_loop(
 
                 key = display.poll_key(MISSING_FRAME_KEY_DELAY_MS)
             else:
-                last_frame_time = clock()
+                now = last_frame_time = clock()
                 missing_frame_logged = False
                 result = tracker.process_frame(camera_frame.image)
                 display.show(session.process_frame(camera_frame, result))
                 key = display.poll_key(1)
+
+            if recorder is not None:
+                recorder.record(now, result, key)
 
             if key != NO_KEY and session.handle_key(key):
                 break

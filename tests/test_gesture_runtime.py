@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -11,6 +12,7 @@ from aegishand.gestures.gesture_types import GestureType
 from aegishand.modes.mode_manager import ModeManager
 from aegishand.profiles.profile_manager import ProfileManager
 from aegishand.runtime.gesture_runtime import GestureSession, run_session_loop
+from aegishand.runtime.recording import SessionRecorder, load_recording
 from aegishand.safety.cooldown import CooldownManager
 from aegishand.safety.safety_manager import SafetyManager
 from fakes import (
@@ -425,3 +427,20 @@ def test_hud_says_confirming_while_a_gesture_is_pending() -> None:
     run_session_loop(session, FakeCamera([make_frame()]), FakeTracker(), display, clock=FakeClock(0))
 
     assert "confirming" in hud.last_status.warning.lower()
+
+
+def test_loop_records_every_pass_with_its_time_and_key(tmp_path: Path) -> None:
+    session, _, _ = make_session([GestureType.INDEX_POINT], mouse=FakeMouse())
+    camera = FakeCamera([make_frame(), None, make_frame()])
+    display = FakeDisplay([NO_KEY, ord("p"), ord("q")])
+    path = tmp_path / "session.jsonl"
+
+    with SessionRecorder(path, profile="default", mode="mouse") as recorder:
+        run_session_loop(session, camera, FakeTracker(), display, clock=FakeClock(step=0.5), recorder=recorder)
+
+    steps = load_recording(path).steps
+    assert [step.time for step in steps] == [0.0, 0.5, 1.0]
+    assert [step.key for step in steps] == [NO_KEY, ord("p"), ord("q")]
+    assert [step.result is None for step in steps] == [False, True, False]
+    first = steps[0].result
+    assert first is not None and first.hand_count == 1
