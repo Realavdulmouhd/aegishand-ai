@@ -1,0 +1,125 @@
+from __future__ import annotations
+
+import sys
+from collections.abc import Sequence
+from typing import Any
+
+import pytest
+
+from aegishand.profiles.profile_manager import ProfileManager
+from aegishand.runtime.recording import RecordedStep, Recording, RecordingError
+from aegishand.runtime.replay import ReplayReport, replay_recording
+from aegishand.safety.action_policy import ActionPolicy
+from aegishand.vision.hand_tracker import HandTrackingResult
+from fakes import FakeHand, make_posed_hand
+
+NO_KEY = -1
+FRAME_SECONDS = 1 / 30
+
+PEACE = make_posed_hand(thumb=False, index=True, middle=True, ring=False, pinky=False)
+POINT = make_posed_hand(thumb=False, index=True, middle=False, ring=False, pinky=False)
+FIST = make_posed_hand(thumb=False, index=False, middle=False, ring=False, pinky=False)
+
+
+def build_recording(
+    poses: Sequence[FakeHand | None | str],
+    mode: str = "mouse",
+    keys: dict[int, str] | None = None,
+) -> Recording:
+    """One step per pose at 30 frames a second. ``None`` is no hand, "missing" is no camera frame."""
+    steps = []
+
+    for number, pose in enumerate(poses):
+        if pose == "missing":
+            result = None
+        else:
+            hands = () if pose is None else (pose,)
+            result = HandTrackingResult(hands=hands, frame_width=640, frame_height=480, timestamp=0.0)  # type: ignore[arg-type]
+
+        key = ord(keys[number]) if keys and number in keys else NO_KEY
+        steps.append(RecordedStep(time=number * FRAME_SECONDS, result=result, key=key))
+
+    return Recording(profile="default", mode=mode, steps=tuple(steps))
+
+
+def replay(recording: Recording, **options: Any) -> ReplayReport:
+    profiles = ProfileManager.from_yaml(path="config/gestures.yaml", active_profile=recording.profile)
+    return replay_recording(recording, profile_manager=profiles, **options)
+
+
+def test_steady_peace_clicks_once() -> None:
+    report = replay(build_recording([PEACE] * 30))
+
+    assert report.count("left_click") == 1
+
+
+def test_one_frame_of_peace_between_pointing_does_not_click() -> None:
+    report = replay(build_recording([POINT] * 5 + [PEACE] + [POINT] * 5))
+
+    assert report.count("left_click") == 0
+    assert report.count("move_cursor") > 0
+
+
+def test_cooldown_follows_recorded_time_not_replay_speed() -> None:
+    # Hand away for 10 frames (a third of a second), shorter than the 0.55 s click cooldown.
+    short_gap = replay(build_recording([PEACE] * 5 + [None] * 10 + [PEACE] * 5))
+    # Hand away for a full second.
+    long_gap = replay(build_recording([PEACE] * 5 + [None] * 30 + [PEACE] * 5))
+
+    assert short_gap.count("left_click") == 1
+    assert long_gap.count("left_click") == 2
+
+
+def test_recorded_emergency_stop_blocks_later_actions() -> None:
+    report = replay(build_recording([POINT] * 3 + [None] * 5 + [PEACE] * 10, keys={2: "e"}))
+
+    assert report.count("left_click") == 0
+    assert report.emergency_stop_time == pytest.approx(2 * FRAME_SECONDS)
+
+
+def test_fist_pauses_and_later_gestures_do_nothing() -> None:
+    report = replay(build_recording([FIST] * 3 + [None] * 5 + [PEACE] * 10))
+
+    assert report.count("left_click") == 0
+
+
+def test_missing_camera_frames_are_counted() -> None:
+    report = replay(build_recording([POINT, "missing", "missing", POINT]))
+
+    assert report.steps == 4
+    assert report.missing_frames == 2
+
+
+def test_replay_uses_the_mode_the_recording_started_in() -> None:
+    report = replay(build_recording([PEACE] * 10, mode="media"))
+
+    assert report.count("next_track") == 1
+    assert report.count("left_click") == 0
+
+
+def test_safe_mode_blocks_actions_marked_high_risk() -> None:
+    policy = ActionPolicy({"left_click": "high"})
+
+    report = replay(build_recording([PEACE] * 10), action_policy=policy, safe_mode=True)
+
+    assert report.count("left_click") == 0
+
+
+def test_replay_never_imports_pyautogui(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "pyautogui", None)  # any import would raise
+
+    report = replay(build_recording([PEACE] * 10 + [POINT] * 10))
+
+    assert report.count("left_click") == 1
+
+
+def test_empty_recording_replays_to_an_empty_report() -> None:
+    report = replay(Recording(profile="default", mode="mouse", steps=()))
+
+    assert report.steps == 0
+    assert report.calls == ()
+
+
+def test_recording_with_an_unknown_mode_fails_clearly() -> None:
+    with pytest.raises(RecordingError, match="unknown mode 'juggling'"):
+        replay(build_recording([PEACE], mode="juggling"))
