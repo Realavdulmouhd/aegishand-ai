@@ -26,11 +26,21 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Run the gesture runtime in preview mode. Add --control to allow real desktop actions.",
     )
+    run_mode.add_argument(
+        "--replay",
+        metavar="FILE",
+        help="Run a landmark recording through the gesture rules and report what would have happened.",
+    )
 
     parser.add_argument(
         "--control",
         action="store_true",
         help="With --cursor: allow real desktop control after typing the permission phrase.",
+    )
+    parser.add_argument(
+        "--record",
+        metavar="FILE",
+        help="With --hands or --cursor: save hand landmarks and keys (never images) to FILE.",
     )
     parser.add_argument("--profile", default=None, help="Gesture profile from config/gestures.yaml.")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -44,6 +54,9 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
     if args.control and not args.cursor:
         parser.error("--control only works together with --cursor.")
+
+    if args.record and not (args.hands or args.cursor):
+        parser.error("--record only works together with --hands or --cursor.")
 
     return args
 

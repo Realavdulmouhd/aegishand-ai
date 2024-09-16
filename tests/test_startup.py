@@ -61,3 +61,26 @@ def test_permission_requires_exact_phrase() -> None:
 
 def test_closed_input_counts_as_refusal() -> None:
     assert ask_for_permission(io.StringIO("")) is False
+
+
+def test_record_works_with_hands_and_cursor() -> None:
+    assert parse_args(["--hands", "--record", "session.jsonl"]).record == "session.jsonl"
+    assert parse_args(["--cursor", "--record", "session.jsonl"]).record == "session.jsonl"
+
+
+def test_record_needs_a_runtime_that_tracks_hands() -> None:
+    with pytest.raises(SystemExit):
+        parse_args(["--record", "session.jsonl"])
+
+    with pytest.raises(SystemExit):
+        parse_args(["--camera", "--record", "session.jsonl"])
+
+
+def test_replay_runs_on_its_own() -> None:
+    assert parse_args(["--replay", "session.jsonl"]).replay == "session.jsonl"
+
+    with pytest.raises(SystemExit):
+        parse_args(["--cursor", "--replay", "session.jsonl"])
+
+    with pytest.raises(SystemExit):
+        parse_args(["--replay", "session.jsonl", "--control"])
