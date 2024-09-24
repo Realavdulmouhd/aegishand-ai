@@ -411,6 +411,7 @@ def run_gesture_runtime(
     gesture_confirm_frames: int = 3,
     camera_timeout_seconds: float = DEFAULT_CAMERA_TIMEOUT_SECONDS,
     action_policy: ActionPolicy | None = None,
+    recorder: StepRecorder | None = None,
 ) -> None:
     display = OpenCVDisplay(WINDOW_TITLE)
 
@@ -443,7 +444,14 @@ def run_gesture_runtime(
         with CameraStream(config=camera_config, logger=logger) as camera, MediaPipeHandTracker(
             config=tracker_config, logger=logger
         ) as tracker:
-            run_session_loop(session, camera, tracker, display, camera_timeout_seconds=camera_timeout_seconds)
+            run_session_loop(
+                session,
+                camera,
+                tracker,
+                display,
+                camera_timeout_seconds=camera_timeout_seconds,
+                recorder=recorder,
+            )
     finally:
         session.release_held_input()
 

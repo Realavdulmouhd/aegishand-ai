@@ -35,6 +35,8 @@ from aegishand.gestures.two_hand_recognizer import TwoHandGestureRecognizer
 from aegishand.modes.mode_manager import ModeManager
 from aegishand.profiles.profile_manager import ProfileError, ProfileManager
 from aegishand.runtime.gesture_runtime import run_gesture_runtime
+from aegishand.runtime.recording import RecordingError, SessionRecorder, load_recording
+from aegishand.runtime.replay import replay_recording
 from aegishand.safety.action_policy import ActionPolicy, ActionPolicyError
 from aegishand.safety.cooldown import CooldownManager
 from aegishand.startup import PERMISSION_PHRASE, ask_for_permission, parse_args
@@ -108,15 +110,75 @@ def confirm_desktop_control(console: Console) -> bool:
     return ask_for_permission()
 
 
+def run_replay(path: str, requested_profile: str | None, settings: Settings, console: Console) -> int:
+    try:
+        recording = load_recording(path)
+        profile_manager = build_profile_manager(settings, requested_profile=requested_profile or recording.profile)
+        action_policy = build_action_policy()
+        report = replay_recording(
+            recording,
+            profile_manager=profile_manager,
+            action_policy=action_policy,
+            safe_mode=settings.runtime.safe_mode,
+            gesture_confirm_frames=settings.safety.gesture_confirm_frames,
+        )
+    except (RecordingError, ProfileError, ActionPolicyError) as exc:
+        console.print(f"[bold red]Replay error:[/bold red] {exc}")
+        return 1
+
+    console.print(
+        f"Replayed {path}: {report.steps} passes over {report.duration:.1f}s, "
+        f"{report.missing_frames} without a camera frame. "
+        f"Profile [bold]{profile_manager.active_profile_name}[/bold], starting in {recording.mode} mode, "
+        f"{settings.safety.gesture_confirm_frames}-frame confirmation."
+    )
+
+    if report.emergency_stop_time is not None:
+        console.print(f"Emergency stop pressed at {report.emergency_stop_time:.2f}s.")
+
+    counts = report.counts()
+
+    if not counts:
+        console.print("No action would have reached the desktop.")
+        return 0
+
+    table = Table(title="Actions that would have reached the desktop (control granted)")
+    table.add_column("Action", style="bold")
+    table.add_column("Times", justify="right")
+
+    for action, count in sorted(counts.items()):
+        table.add_row(action, str(count))
+
+    console.print(table)
+
+    timeline = [call for call in report.calls if call.action != "move_cursor"]
+
+    if timeline:
+        console.print("Timeline (cursor moves left out):")
+
+        for call in timeline:
+            console.print(f"  {call.time:7.2f}s  {call.action}")
+
+    return 0
+
+
 def main() -> int:
     args = parse_args()
     console = Console()
 
     try:
         settings = load_settings()
+    except SettingsError as exc:
+        console.print(f"[bold red]Configuration error:[/bold red] {exc}")
+        return 1
+
+    if args.replay:
+        return run_replay(args.replay, args.profile, settings, console)
+
+    try:
         profile_manager = build_profile_manager(settings, requested_profile=args.profile)
         action_policy = build_action_policy()
-    except (SettingsError, ProfileError, ActionPolicyError) as exc:
+    except (ProfileError, ActionPolicyError) as exc:
         console.print(f"[bold red]Configuration error:[/bold red] {exc}")
         return 1
 
@@ -147,7 +209,17 @@ def main() -> int:
     safety_manager = build_safety_manager(settings)
     air_canvas_config = build_air_canvas_config(settings)
 
+    recorder: SessionRecorder | None = None
+
     try:
+        if args.record:
+            recorder = SessionRecorder(
+                args.record,
+                profile=profile_manager.active_profile_name,
+                mode=mode_manager.get_mode().value,
+            )
+            console.print(f"Recording hand landmarks and keys to [bold]{args.record}[/bold]. No images are saved.")
+
         if args.cursor:
             desktop_control_enabled = False
 
@@ -199,6 +271,7 @@ def main() -> int:
                 gesture_confirm_frames=settings.safety.gesture_confirm_frames,
                 camera_timeout_seconds=settings.safety.camera_timeout_seconds,
                 action_policy=action_policy,
+                recorder=recorder,
             )
 
         elif args.hands:
@@ -223,6 +296,7 @@ def main() -> int:
                 gesture_confirm_frames=settings.safety.gesture_confirm_frames,
                 camera_timeout_seconds=settings.safety.camera_timeout_seconds,
                 action_policy=action_policy,
+                recorder=recorder,
             )
 
         elif args.camera:
@@ -241,11 +315,15 @@ def main() -> int:
         HandTrackerError,
         MouseControllerError,
         SystemControllerError,
+        RecordingError,
     ) as exc:
         logger.error("Runtime error: %s", exc)
         event_logger.log("runtime_error", "Runtime error occurred.", error=str(exc))
         console.print(f"[bold red]Runtime error:[/bold red] {exc}")
         return 1
+    finally:
+        if recorder is not None:
+            recorder.close()
 
     logger.info("Application closed")
     event_logger.log("app_closed", "Application closed.")
