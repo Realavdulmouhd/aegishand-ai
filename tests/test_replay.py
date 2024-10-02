@@ -2,16 +2,32 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+from aegishand.gestures.rule_based_recognizer import RuleBasedGestureRecognizer
+from aegishand.modes.mode_manager import ModeManager
 from aegishand.profiles.profile_manager import ProfileManager
-from aegishand.runtime.recording import RecordedStep, Recording, RecordingError
+from aegishand.runtime.gesture_runtime import GestureSession, run_session_loop
+from aegishand.runtime.recording import RecordedStep, Recording, RecordingError, SessionRecorder, load_recording
 from aegishand.runtime.replay import ReplayReport, replay_recording
 from aegishand.safety.action_policy import ActionPolicy
+from aegishand.safety.cooldown import CooldownManager
+from aegishand.safety.safety_manager import SafetyManager
 from aegishand.vision.hand_tracker import HandTrackingResult
-from fakes import FakeHand, make_posed_hand
+from fakes import (
+    FakeCamera,
+    FakeDisplay,
+    FakeHand,
+    FakeMouse,
+    NoTwoHands,
+    PassThroughHUD,
+    ScriptedTracker,
+    make_frame,
+    make_posed_hand,
+)
 
 NO_KEY = -1
 FRAME_SECONDS = 1 / 30
@@ -123,3 +139,43 @@ def test_empty_recording_replays_to_an_empty_report() -> None:
 def test_recording_with_an_unknown_mode_fails_clearly() -> None:
     with pytest.raises(RecordingError, match="unknown mode 'juggling'"):
         replay(build_recording([PEACE], mode="juggling"))
+
+
+def test_replay_of_a_recorded_session_matches_what_the_session_did(tmp_path: Path) -> None:
+    poses = [(PEACE,)] * 8 + [()] * 40 + [(PEACE,)] * 8 + [(POINT,)] * 6 + [(FIST,)] * 4 + [(PEACE,)] * 8
+    clock_now = [0.0]
+
+    def tick() -> None:
+        clock_now[0] += FRAME_SECONDS
+
+    mode_manager = ModeManager()
+    mode_manager.set_mode("mouse")
+    safety = SafetyManager(safe_mode=True, require_permission=True)
+    safety.request_control_permission()
+    mouse = FakeMouse()
+    session = GestureSession(
+        mode_manager=mode_manager,
+        profile_manager=ProfileManager.from_yaml(path="config/gestures.yaml", active_profile="default"),
+        safety_manager=safety,
+        cooldown_manager=CooldownManager(default_seconds=0.0, clock=lambda: clock_now[0]),
+        recognizer=RuleBasedGestureRecognizer(),
+        two_hand_recognizer=NoTwoHands(),
+        hud=PassThroughHUD(),
+        mouse_controller=mouse,
+    )
+    path = tmp_path / "session.jsonl"
+
+    with SessionRecorder(path, profile="default", mode="mouse") as recorder:
+        run_session_loop(
+            session,
+            FakeCamera([make_frame() for _ in poses]),
+            ScriptedTracker(poses),
+            FakeDisplay([NO_KEY] * (len(poses) - 1) + [ord("q")], on_poll=tick),
+            clock=lambda: clock_now[0],
+            recorder=recorder,
+        )
+
+    report = replay(load_recording(path))
+
+    assert mouse.left_clicks == 2
+    assert report.count("left_click") == mouse.left_clicks
