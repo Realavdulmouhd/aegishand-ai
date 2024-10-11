@@ -33,6 +33,7 @@ WINDOW_TITLE = "AegisHand AI Gesture Runtime"
 ZOOM_GESTURES = frozenset({GestureType.TWO_HAND_ZOOM_IN, GestureType.TWO_HAND_ZOOM_OUT})
 ZOOM_ACTIONS = frozenset({"presentation_zoom_in", "presentation_zoom_out"})
 MODE_SHORTCUT_KEYS = frozenset(ord(str(number)) for number in range(1, 8))
+RUNTIME_KEYS = MODE_SHORTCUT_KEYS | {KEY_ESCAPE, ord("q"), ord("e"), ord("p"), ord("m"), ord("c")}
 DEFAULT_CAMERA_TIMEOUT_SECONDS = 3.0
 MISSING_FRAME_KEY_DELAY_MS = 15
 
@@ -355,7 +356,7 @@ def run_session_loop(
     E and Q keep working when the camera stalls. If no frame arrives for
     ``camera_timeout_seconds`` the loop raises CameraStreamError. A held mouse
     button is released however the loop ends. A ``recorder`` receives each
-    pass's time, tracking result and key.
+    pass's time, tracking result and, if the runtime uses it, the key.
     """
     last_frame_time = clock()
     missing_frame_logged = False
@@ -385,7 +386,8 @@ def run_session_loop(
                 key = display.poll_key(1)
 
             if recorder is not None:
-                recorder.record(now, result, key)
+                # Any other key is left out, so a recording never holds typed text.
+                recorder.record(now, result, key if key in RUNTIME_KEYS else NO_KEY)
 
             if key != NO_KEY and session.handle_key(key):
                 break

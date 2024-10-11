@@ -444,3 +444,15 @@ def test_loop_records_every_pass_with_its_time_and_key(tmp_path: Path) -> None:
     assert [step.result is None for step in steps] == [False, True, False]
     first = steps[0].result
     assert first is not None and first.hand_count == 1
+
+
+def test_loop_records_only_the_keys_the_runtime_uses(tmp_path: Path) -> None:
+    session, _, _ = make_session([GestureType.INDEX_POINT], mouse=FakeMouse())
+    camera = FakeCamera([make_frame(), make_frame(), make_frame()])
+    display = FakeDisplay([ord("x"), ord("7"), ord("q")])
+    path = tmp_path / "session.jsonl"
+
+    with SessionRecorder(path, profile="default", mode="mouse") as recorder:
+        run_session_loop(session, camera, FakeTracker(), display, clock=FakeClock(step=0.5), recorder=recorder)
+
+    assert [step.key for step in load_recording(path).steps] == [NO_KEY, ord("7"), ord("q")]
