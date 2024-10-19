@@ -64,7 +64,7 @@ A separate set of modules under `core/`, `intent/`, `interaction/`, `sandbox/` a
 | Visual tools | Hand skeleton HUD, local air drawing |
 | Safety | Explicit desktop-control permission, multi-frame gesture confirmation, once-per-hold discrete actions, pause, emergency stop, camera-loss stop, risk-based safe mode, PyAutoGUI fail-safe corner, cooldowns |
 | User interface | Terminal start-up summary and an OpenCV preview window with the HUD |
-| Diagnostics | Local JSON-lines event log and application log, both size-capped; health check script |
+| Diagnostics | Local JSON-lines event log and application log, both size-capped; landmark recording and replay; health check script |
 | Research work | Typed runtime events, gesture stabilization, intent resolution, safety gate, calibration and interaction grammar foundations |
 
 This is an experimental Windows-first application. Hardware support, focus behavior, lighting and recognition quality affect results. An implemented module is not the same thing as a validated real-world capability.
@@ -113,7 +113,21 @@ The application asks you to type `ENABLE AEGISHAND CONTROL` before allowing real
 
 Keys keep working while the camera is not delivering frames. If no frame arrives for 3 seconds (`safety.camera_timeout_seconds`), the runtime stops with an error. Keyboard shortcuts depend on window focus and are not a substitute for independent system-wide emergency controls. The PyAutoGUI fail-safe corner must remain enabled.
 
-## Profiles change the interaction
+### Record and replay a session
+
+```powershell
+python main.py --cursor --record recordings\session.jsonl
+python main.py --replay recordings\session.jsonl
+```
+
+`--record` works with `--hands` or `--cursor`. For each frame it saves the time, the 21 landmarks of each tracked hand, and any key from the table above that you pressed. It saves no camera images and no other keys.
+
+`--replay` runs a recording through the same recognizers, gesture confirmation, profile, safety checks and cooldowns as a live run, with the current files in `config/`. It treats control as granted, but it opens no camera or window and never imports PyAutoGUI. It prints which actions would have reached the desktop, and when. Use it to compare settings such as `safety.gesture_confirm_frames` on the same movement, or add `--profile` to try another profile.
+
+Replay repeats the decisions made from the recorded landmarks. It does not run MediaPipe again, so it cannot show how another camera or different lighting would change tracking.
+
+A recording describes the shape and movement of your hand. `recordings/` is listed in `.gitignore`; keep recordings out of public repositories.
+
 
 Gesture mappings live in `config/gestures.yaml`. The project includes default, media, accessibility and developer profiles. Modes separate interactions such as mouse navigation, scrolling, presentations, drawing and media. The HUD shows what each gesture does in the current mode of the active profile.
 
@@ -187,7 +201,7 @@ src/aegishand/
   profiles/               Gesture-to-action mapping per profile and mode
   safety/                 Permission, emergency stop, safe mode and cooldowns
   control/                Action names, dispatcher, mouse and OS action interfaces
-  runtime/                Per-frame session and main loop
+  runtime/                Per-frame session, main loop, landmark recording and replay
   ui/                     Preview window and on-camera HUD
   drawing/                Local air canvas
   configuration/          Settings loader and config builders

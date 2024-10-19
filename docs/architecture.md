@@ -30,6 +30,8 @@ CameraStream ─▶ MediaPipeHandTracker ─▶ recognizers ─▶ GestureGate �
 | `safety/cooldown.py` | Per-action minimum time between runs. |
 | `control/mouse_controller.py`, `system_controller.py` | The only code that imports PyAutoGUI, and only when desktop control was granted. |
 | `ui/hud.py`, `ui/display.py` | Draw the status overlay and show the OpenCV window. |
+| `runtime/recording.py` | Writes and reads landmark recordings: per loop pass, the time, the landmarks or a missing frame, and the key if the runtime uses it. |
+| `runtime/replay.py` | Runs a recording through `GestureSession` with dry-run controllers and reports each call they received. |
 | `diagnostics/` | Size-capped local logs. Fields with names such as `frame`, `image`, `password` or `token` are replaced with `[removed]`. |
 | `configuration/` | Load and type-check settings; build each module's config. |
 | `startup.py` | Command-line options and the permission prompt. |
@@ -57,6 +59,12 @@ Changing mode while a gesture is held does not fire that gesture's action in the
 - **Error inside the loop.** A `finally` block releases any held mouse button before the error propagates.
 - **PyAutoGUI fail-safe.** Calls that hit the fail-safe raise `MouseControllerError` or `SystemControllerError`, which `main.py` reports. Releasing a held button is retried once with the fail-safe check off for that call.
 - **Mode change, pause, emergency stop.** Each releases a held mouse button.
+
+## Recording and replay
+
+`run_session_loop` can pass each pass to a recorder. The recorder receives only the tracking result, never the camera frame, so a recording cannot hold an image. Keys other than the runtime's own are written as no key.
+
+Replay feeds the recorded steps back through the same loop. One object plays the camera, the tracker, the window and the clock, so frame order, missing frames, key presses and cooldown times all follow the recording. The safety manager starts with permission granted and the controllers only note what they were asked to do, so the report lists what a `--cursor --control` run would have sent to the desktop. The live loop and the replay share every step after MediaPipe; a test records a simulated session and checks that replay produces the same clicks.
 
 ## Foundation modules not on the live path
 
