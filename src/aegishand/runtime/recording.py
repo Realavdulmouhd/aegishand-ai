@@ -57,7 +57,9 @@ class SessionRecorder:
 
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            self._file: TextIO = self.path.open("w", encoding="utf-8")
+            self._file: TextIO = self.path.open("x", encoding="utf-8")
+        except FileExistsError as exc:
+            raise RecordingError(f"{self.path} already exists. Choose a new file name for the recording.") from exc
         except OSError as exc:
             raise RecordingError(f"Cannot write recording {self.path}: {exc}") from exc
 

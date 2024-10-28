@@ -130,3 +130,13 @@ def test_write_failure_during_a_session_raises_a_recording_error(tmp_path: Path)
 
     with pytest.raises(RecordingError, match="No space left"):
         recorder.record(0.0, None, NO_KEY)
+
+
+def test_recorder_refuses_to_overwrite_an_existing_file(tmp_path: Path) -> None:
+    path = tmp_path / "notes.txt"
+    path.write_text("keep me")
+
+    with pytest.raises(RecordingError, match="already exists"):
+        SessionRecorder(path, profile="default", mode="mouse")
+
+    assert path.read_text() == "keep me"

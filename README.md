@@ -120,7 +120,7 @@ python main.py --cursor --record recordings\session.jsonl
 python main.py --replay recordings\session.jsonl
 ```
 
-`--record` works with `--hands` or `--cursor`. For each frame it saves the time, the 21 landmarks of each tracked hand, and any key from the table above that you pressed. It saves no camera images and no other keys.
+`--record` works with `--hands` or `--cursor`. For each frame it saves the time, the 21 landmarks of each tracked hand, and any key from the table above that you pressed. It saves no camera images and no other keys, and it will not overwrite a file that already exists.
 
 `--replay` runs a recording through the same recognizers, gesture confirmation, profile, safety checks and cooldowns as a live run, with the current files in `config/`. It treats control as granted, but it opens no camera or window and never imports PyAutoGUI. It prints which actions would have reached the desktop, and when. Use it to compare settings such as `safety.gesture_confirm_frames` on the same movement, or add `--profile` to try another profile.
 
