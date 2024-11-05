@@ -120,7 +120,7 @@ python main.py --cursor --record recordings\session.jsonl
 python main.py --replay recordings\session.jsonl
 ```
 
-`--record` works with `--hands` or `--cursor`. For each frame it saves the time, the 21 landmarks of each tracked hand, and any key from the table above that you pressed. It saves no camera images and no other keys, and it will not overwrite a file that already exists.
+`--record` works with `--hands` or `--cursor`. For each pass of the runtime loop, including passes where the camera gave no frame, it saves the time, the 21 landmarks of each tracked hand, and any key from the table above that you pressed. It saves no camera images and no other keys, and it will not overwrite a file that already exists.
 
 `--replay` runs a recording through the same recognizers, gesture confirmation, profile, safety checks and cooldowns as a live run, with the current files in `config/`. It treats control as granted, but it opens no camera or window and never imports PyAutoGUI. It prints which actions would have reached the desktop, and when. Use it to compare settings such as `safety.gesture_confirm_frames` on the same movement, or add `--profile` to try another profile.
 
@@ -128,6 +128,7 @@ Replay repeats the decisions made from the recorded landmarks. It does not run M
 
 A recording describes the shape and movement of your hand. `recordings/` is listed in `.gitignore`; keep recordings out of public repositories.
 
+## Profiles change the interaction
 
 Gesture mappings live in `config/gestures.yaml`. The project includes default, media, accessibility and developer profiles. Modes separate interactions such as mouse navigation, scrolling, presentations, drawing and media. The HUD shows what each gesture does in the current mode of the active profile.
 

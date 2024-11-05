@@ -64,7 +64,7 @@ Changing mode while a gesture is held does not fire that gesture's action in the
 
 `run_session_loop` can pass each pass to a recorder. The recorder receives only the tracking result, never the camera frame, so a recording cannot hold an image. Keys other than the runtime's own are written as no key.
 
-Replay feeds the recorded steps back through the same loop. One object plays the camera, the tracker, the window and the clock, so frame order, missing frames, key presses and cooldown times all follow the recording. The safety manager starts with permission granted and the controllers only note what they were asked to do, so the report lists what a `--cursor --control` run would have sent to the desktop. The live loop and the replay share every step after MediaPipe; a test records a simulated session and checks that replay produces the same clicks.
+Replay feeds the recorded steps back through the same loop. One object plays the camera, the tracker, the window and the clock, so frame order, missing frames, key presses and cooldown times all follow the recording. The safety manager starts with permission granted and the controllers only note what they were asked to do, so the report lists what a `--cursor --control` run would have sent to the desktop. The live loop and the replay share the recognizers, gate, dispatcher, safety manager and cooldowns; the controllers, HUD and air canvas differ. A test records a simulated session and checks that replay produces the same clicks.
 
 ## Foundation modules not on the live path
 

@@ -4,7 +4,7 @@ AegisHand AI can issue operating system commands after user permission. For test
 
 ## Boundaries
 
-Camera processing is local. No code path uploads frames, writes camera images to disk or records credentials. Keys are read only from the preview window, and only `--record` saves them, limited to the runtime's own keys (E, P, M, 1 to 7, C, Q, Esc).
+Camera processing is local. No code path uploads frames, writes camera images to disk or records credentials. Key presses in the preview window are saved only by `--record`, and only the runtime's own keys (E, P, M, 1 to 7, C, Q, Esc).
 
 Desktop control requires explicit permission: `--cursor --control` and the typed phrase. Until then, PyAutoGUI is not imported. Emergency stop, active mode checks, multi-frame gesture confirmation, cooldowns, safe mode and PyAutoGUI fail-safe behavior are important protections. They are experimental and must be tested under real operating conditions, including loss of tracking or window focus.
 
