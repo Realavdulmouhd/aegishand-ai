@@ -379,9 +379,11 @@ def run_session_loop(
 
                 key = display.poll_key(MISSING_FRAME_KEY_DELAY_MS)
             else:
-                now = last_frame_time = clock()
                 missing_frame_logged = False
                 result = tracker.process_frame(camera_frame.image)
+                # Read after tracking, when the session's cooldowns read it, so
+                # a replay of this time makes the same cooldown decisions.
+                now = last_frame_time = clock()
                 display.show(session.process_frame(camera_frame, result))
                 key = display.poll_key(1)
 

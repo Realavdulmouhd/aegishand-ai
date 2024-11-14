@@ -15,6 +15,7 @@ from aegishand.runtime.gesture_runtime import GestureSession, run_session_loop
 from aegishand.runtime.recording import SessionRecorder, load_recording
 from aegishand.safety.cooldown import CooldownManager
 from aegishand.safety.safety_manager import SafetyManager
+from aegishand.vision.hand_tracker import HandTrackingResult
 from fakes import (
     FakeCamera,
     FakeClock,
@@ -456,3 +457,29 @@ def test_loop_records_only_the_keys_the_runtime_uses(tmp_path: Path) -> None:
         run_session_loop(session, camera, FakeTracker(), display, clock=FakeClock(step=0.5), recorder=recorder)
 
     assert [step.key for step in load_recording(path).steps] == [NO_KEY, ord("7"), ord("q")]
+
+
+def test_recorded_frame_time_is_read_after_tracking(tmp_path: Path) -> None:
+    # Cooldowns read the clock after tracking, so the recording must too.
+    now = [0.0]
+    latencies = [0.0, 0.05]
+
+    class SlowTracker(FakeTracker):
+        def process_frame(self, image: object) -> HandTrackingResult:
+            now[0] += latencies.pop(0)
+            return super().process_frame(image)
+
+    session, _, _ = make_session([GestureType.INDEX_POINT], mouse=FakeMouse())
+    path = tmp_path / "session.jsonl"
+
+    with SessionRecorder(path, profile="default", mode="mouse") as recorder:
+        run_session_loop(
+            session,
+            FakeCamera([make_frame(), make_frame()]),
+            SlowTracker(),
+            FakeDisplay([NO_KEY, ord("q")]),
+            clock=lambda: now[0],
+            recorder=recorder,
+        )
+
+    assert [step.time for step in load_recording(path).steps] == [0.0, 0.05]
