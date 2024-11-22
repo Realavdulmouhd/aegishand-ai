@@ -140,3 +140,31 @@ def test_recorder_refuses_to_overwrite_an_existing_file(tmp_path: Path) -> None:
         SessionRecorder(path, profile="default", mode="mouse")
 
     assert path.read_text() == "keep me"
+
+
+def test_loading_a_binary_file_fails_with_a_clear_error(tmp_path: Path) -> None:
+    path = tmp_path / "session.jsonl"
+    path.write_bytes(b"\xff\xfe\x00binary")
+
+    with pytest.raises(RecordingError, match="not a text file"):
+        load_recording(path)
+
+
+def test_loading_a_header_without_profile_or_mode_fails(tmp_path: Path) -> None:
+    path = tmp_path / "session.jsonl"
+    path.write_text('{"format": "aegishand-landmarks", "version": 1}\n')
+
+    with pytest.raises(RecordingError, match="profile"):
+        load_recording(path)
+
+
+def test_loading_a_step_with_a_missing_field_names_the_field(tmp_path: Path) -> None:
+    path = tmp_path / "session.jsonl"
+    record(path, [(0.0, make_result(make_hand()), NO_KEY)])
+    header, line = path.read_text().splitlines()
+    step = json.loads(line)
+    del step["size"]
+    path.write_text(header + "\n" + json.dumps(step) + "\n")
+
+    with pytest.raises(RecordingError, match="line 2: missing field 'size'"):
+        load_recording(path)

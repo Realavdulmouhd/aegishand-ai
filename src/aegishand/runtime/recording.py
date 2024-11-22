@@ -107,6 +107,8 @@ def load_recording(path: str | Path) -> Recording:
         lines = path.read_text(encoding="utf-8").splitlines()
     except FileNotFoundError as exc:
         raise RecordingError(f"Recording not found: {path}") from exc
+    except UnicodeDecodeError as exc:
+        raise RecordingError(f"{path} is not a text file, so it cannot be a recording.") from exc
     except OSError as exc:
         raise RecordingError(f"Cannot read recording {path}: {exc}") from exc
 
@@ -123,6 +125,10 @@ def load_recording(path: str | Path) -> Recording:
             f"{path} uses recording version {header.get('version')}; this version reads {FORMAT_VERSION}."
         )
 
+    for field_name in ("profile", "mode"):
+        if not isinstance(header.get(field_name), str):
+            raise RecordingError(f"{path} has no '{field_name}' in its first line.")
+
     steps = []
 
     for number, line in enumerate(lines[1:], start=2):
@@ -131,10 +137,12 @@ def load_recording(path: str | Path) -> Recording:
 
         try:
             steps.append(_step_from_json(_parse_line(path, number, line)))
-        except (KeyError, TypeError, ValueError) as exc:
+        except KeyError as exc:
+            raise RecordingError(f"{path}, line {number}: missing field {exc}.") from exc
+        except (TypeError, ValueError) as exc:
             raise RecordingError(f"{path}, line {number}: {exc}") from exc
 
-    return Recording(profile=str(header.get("profile")), mode=str(header.get("mode")), steps=tuple(steps))
+    return Recording(profile=header["profile"], mode=header["mode"], steps=tuple(steps))
 
 
 def _parse_line(path: Path, number: int, line: str) -> dict[str, Any]:
