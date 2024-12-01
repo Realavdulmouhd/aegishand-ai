@@ -33,7 +33,12 @@ WINDOW_TITLE = "AegisHand AI Gesture Runtime"
 ZOOM_GESTURES = frozenset({GestureType.TWO_HAND_ZOOM_IN, GestureType.TWO_HAND_ZOOM_OUT})
 ZOOM_ACTIONS = frozenset({"presentation_zoom_in", "presentation_zoom_out"})
 MODE_SHORTCUT_KEYS = frozenset(ord(str(number)) for number in range(1, 8))
-RUNTIME_KEYS = MODE_SHORTCUT_KEYS | {KEY_ESCAPE, ord("q"), ord("e"), ord("p"), ord("m"), ord("c")}
+CLOSE_KEYS = frozenset({KEY_ESCAPE, ord("q")})
+EMERGENCY_KEY = ord("e")
+PAUSE_KEY = ord("p")
+NEXT_MODE_KEY = ord("m")
+CLEAR_CANVAS_KEY = ord("c")
+RUNTIME_KEYS = CLOSE_KEYS | MODE_SHORTCUT_KEYS | {EMERGENCY_KEY, PAUSE_KEY, NEXT_MODE_KEY, CLEAR_CANVAS_KEY}
 DEFAULT_CAMERA_TIMEOUT_SECONDS = 3.0
 MISSING_FRAME_KEY_DELAY_MS = 15
 
@@ -158,24 +163,24 @@ class GestureSession:
 
     def handle_key(self, key: int) -> bool:
         """Apply one key press. Returns True when the runtime should close."""
-        if key in (KEY_ESCAPE, ord("q")):
+        if key in CLOSE_KEYS:
             return True
 
-        if key == ord("e"):
+        if key == EMERGENCY_KEY:
             self.safety_manager.trigger_emergency_stop()
             self.release_held_input()
             self._log_event("emergency_stop", "Emergency stop triggered from keyboard.")
             self._warn("Emergency stop triggered from keyboard")
-        elif key == ord("p"):
+        elif key == PAUSE_KEY:
             self._toggle_pause()
-        elif key == ord("m"):
+        elif key == NEXT_MODE_KEY:
             self._after_mode_change(self.mode_manager.cycle_next(), "Mode changed from keyboard.")
         elif key in MODE_SHORTCUT_KEYS:
             selected_mode = self.mode_manager.set_from_shortcut(chr(key))
 
             if selected_mode is not None:
                 self._after_mode_change(selected_mode, "Mode changed by shortcut.")
-        elif key == ord("c") and self.air_canvas is not None:
+        elif key == CLEAR_CANVAS_KEY and self.air_canvas is not None:
             self.air_canvas.clear()
             self._log_event("drawing", "Canvas cleared from keyboard.")
 

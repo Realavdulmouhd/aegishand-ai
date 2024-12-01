@@ -23,7 +23,7 @@ from aegishand.gestures.rule_based_recognizer import RuleBasedGestureRecognizer
 from aegishand.gestures.two_hand_recognizer import TwoHandGestureRecognizer
 from aegishand.modes.mode_manager import ModeManager
 from aegishand.profiles.profile_manager import ProfileManager
-from aegishand.runtime.gesture_runtime import GestureSession, run_session_loop
+from aegishand.runtime.gesture_runtime import EMERGENCY_KEY, GestureSession, run_session_loop
 from aegishand.runtime.recording import Recording, RecordingError
 from aegishand.safety.action_policy import ActionPolicy
 from aegishand.safety.cooldown import CooldownManager
@@ -31,7 +31,6 @@ from aegishand.safety.safety_manager import SafetyManager
 from aegishand.ui.hud import HUDStatus
 from aegishand.vision.hand_tracker import HandTrackingResult
 
-EMERGENCY_KEY = ord("e")
 CLOSE_KEY = ord("q")
 
 

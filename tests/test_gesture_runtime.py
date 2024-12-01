@@ -483,3 +483,14 @@ def test_recorded_frame_time_is_read_after_tracking(tmp_path: Path) -> None:
         )
 
     assert [step.time for step in load_recording(path).steps] == [0.0, 0.05]
+
+
+def test_keys_outside_the_runtime_set_change_nothing() -> None:
+    session, safety, mode_manager = make_session([GestureType.INDEX_POINT], mouse=FakeMouse())
+
+    for key in (ord("x"), ord("8"), ord("E")):
+        assert session.handle_key(key) is False
+
+    assert safety.control_enabled and not safety.emergency_stopped
+    assert mode_manager.get_mode().value == "mouse"
+
