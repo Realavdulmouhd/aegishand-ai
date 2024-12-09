@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import io
+import sys
 from pathlib import Path
 
+import pytest
 from main import run_replay
 from rich.console import Console
 
@@ -59,3 +61,20 @@ def test_replay_of_a_broken_file_reports_an_error(tmp_path: Path) -> None:
 
     assert code == 1
     assert "not valid JSON" in output
+
+
+def test_refused_permission_leaves_no_recording_behind(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import logging
+
+    import main
+
+    from aegishand.diagnostics.event_logger import DiagnosticEventLogger
+
+    path = tmp_path / "session.jsonl"
+    monkeypatch.setattr(sys, "argv", ["main.py", "--cursor", "--control", "--record", str(path)])
+    monkeypatch.setattr(main, "ask_for_permission", lambda: False)
+    monkeypatch.setattr(main, "build_logger", lambda **kwargs: logging.getLogger("test"))
+    monkeypatch.setattr(main, "build_event_logger", lambda settings: DiagnosticEventLogger(enabled=False, log_path=""))
+
+    assert main.main() == 1
+    assert not path.exists()

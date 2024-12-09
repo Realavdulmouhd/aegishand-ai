@@ -209,6 +209,20 @@ def main() -> int:
     safety_manager = build_safety_manager(settings)
     air_canvas_config = build_air_canvas_config(settings)
 
+    desktop_control_enabled = False
+
+    if args.control:
+        if not confirm_desktop_control(console):
+            console.print("[bold yellow]Permission was not granted. Desktop control stays OFF.[/bold yellow]")
+            logger.warning("Desktop control permission was rejected")
+            event_logger.log("permission_rejected", "Desktop control permission was rejected.")
+            return 1
+
+        safety_manager.request_control_permission()
+        desktop_control_enabled = True
+        logger.info("Desktop control permission granted")
+        event_logger.log("permission_granted", "Desktop control permission was granted.")
+
     recorder: SessionRecorder | None = None
 
     try:
@@ -221,20 +235,6 @@ def main() -> int:
             console.print(f"Recording hand landmarks and keys to [bold]{args.record}[/bold]. No images are saved.")
 
         if args.cursor:
-            desktop_control_enabled = False
-
-            if args.control:
-                if not confirm_desktop_control(console):
-                    console.print("[bold yellow]Permission was not granted. Desktop control stays OFF.[/bold yellow]")
-                    logger.warning("Desktop control permission was rejected")
-                    event_logger.log("permission_rejected", "Desktop control permission was rejected.")
-                    return 1
-
-                safety_manager.request_control_permission()
-                desktop_control_enabled = True
-                logger.info("Desktop control permission granted")
-                event_logger.log("permission_granted", "Desktop control permission was granted.")
-
             mouse_controller = MouseController(
                 config=build_cursor_config(settings),
                 desktop_control_enabled=desktop_control_enabled,
