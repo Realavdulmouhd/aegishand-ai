@@ -64,6 +64,7 @@ class FakeMouse:
         self.right_clicks = 0
         self.scroll_amounts: list[int] = []
         self.mouse_up_count = 0
+        self.drag_starts = 0
 
     def preview_target(self, normalized_x: float, normalized_y: float) -> CursorPosition:
         return CursorPosition(x=int(normalized_x * 1000), y=int(normalized_y * 1000))
@@ -83,6 +84,7 @@ class FakeMouse:
         if self.drag_active:
             return False
         self.drag_active = True
+        self.drag_starts += 1
         return True
 
     def update_drag(self, normalized_x: float, normalized_y: float) -> CursorPosition:

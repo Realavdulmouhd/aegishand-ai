@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -179,3 +180,70 @@ def test_replay_of_a_recorded_session_matches_what_the_session_did(tmp_path: Pat
 
     assert mouse.left_clicks == 2
     assert report.count("left_click") == mouse.left_clicks
+
+
+def shifted(hand: FakeHand, dy: float) -> FakeHand:
+    return replace(hand, landmarks=tuple(replace(point, y=point.y + dy) for point in hand.landmarks))
+
+
+def record_and_replay(
+    tmp_path: Path, poses: list[tuple[FakeHand, ...]], keys: dict[int, str]
+) -> tuple[FakeMouse, ReplayReport]:
+    clock_now = [0.0]
+    key_script = [ord(keys[number]) if number in keys else NO_KEY for number in range(len(poses))] + [ord("q")]
+
+    def tick() -> None:
+        clock_now[0] += FRAME_SECONDS
+
+    mode_manager = ModeManager()
+    mode_manager.set_mode("mouse")
+    safety = SafetyManager(safe_mode=True, require_permission=True)
+    safety.request_control_permission()
+    mouse = FakeMouse()
+    session = GestureSession(
+        mode_manager=mode_manager,
+        profile_manager=ProfileManager.from_yaml(path="config/gestures.yaml", active_profile="default"),
+        safety_manager=safety,
+        cooldown_manager=CooldownManager(default_seconds=0.0, clock=lambda: clock_now[0]),
+        recognizer=RuleBasedGestureRecognizer(),
+        two_hand_recognizer=NoTwoHands(),
+        hud=PassThroughHUD(),
+        mouse_controller=mouse,
+    )
+    path = tmp_path / "session.jsonl"
+
+    with SessionRecorder(path, profile="default", mode="mouse") as recorder:
+        run_session_loop(
+            session,
+            FakeCamera([make_frame() for _ in range(len(poses) + 1)]),
+            ScriptedTracker(poses),
+            FakeDisplay(key_script, on_poll=tick),
+            clock=lambda: clock_now[0],
+            recorder=recorder,
+        )
+
+    return mouse, replay(load_recording(path))
+
+
+def test_replay_matches_drag_scroll_and_recorded_keys(tmp_path: Path) -> None:
+    pinch = make_posed_hand(thumb=False, index=True, middle=False, ring=False, pinky=False, pinch=True)
+    palm = make_posed_hand(thumb=True, index=True, middle=True, ring=True, pinky=True)
+    palm_moving = [(shifted(palm, -0.2 + 0.03 * step),) for step in range(12)]
+    poses = (
+        [(pinch,)] * 8
+        + [()] * 2
+        + palm_moving
+        + [(PEACE,)] * 8
+        + [(POINT,)] * 4
+        + [(PEACE,)] * 8
+        + palm_moving
+    )
+    # Pause and resume while peace is held, then switch to scroll mode before the last palm.
+    mouse, report = record_and_replay(tmp_path, poses, keys={21: "p", 24: "p", 40: "m"})
+
+    assert mouse.drag_starts == 1 and mouse.left_clicks >= 1 and mouse.scroll_amounts
+    assert report.count("drag") == mouse.drag_starts
+    assert report.count("end_drag") == mouse.mouse_up_count
+    assert report.count("left_click") == mouse.left_clicks
+    assert report.count("right_click") == mouse.right_clicks
+    assert report.count("scroll") == len(mouse.scroll_amounts)
