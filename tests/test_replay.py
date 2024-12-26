@@ -13,7 +13,7 @@ from aegishand.modes.mode_manager import ModeManager
 from aegishand.profiles.profile_manager import ProfileManager
 from aegishand.runtime.gesture_runtime import GestureSession, run_session_loop
 from aegishand.runtime.recording import RecordedStep, Recording, RecordingError, SessionRecorder, load_recording
-from aegishand.runtime.replay import ReplayReport, replay_recording
+from aegishand.runtime.replay import DesktopCall, ReplayReport, replay_recording
 from aegishand.safety.action_policy import ActionPolicy
 from aegishand.safety.cooldown import CooldownManager
 from aegishand.safety.safety_manager import SafetyManager
@@ -247,3 +247,18 @@ def test_replay_matches_drag_scroll_and_recorded_keys(tmp_path: Path) -> None:
     assert report.count("left_click") == mouse.left_clicks
     assert report.count("right_click") == mouse.right_clicks
     assert report.count("scroll") == len(mouse.scroll_amounts)
+
+
+def test_triggers_per_minute_leaves_out_cursor_moves_scroll_steps_and_releases() -> None:
+    calls = [DesktopCall(time=1.0, action=name) for name in ["left_click", "left_click", "drag", "end_drag"]]
+    calls += [DesktopCall(time=2.0, action="move_cursor")] * 50 + [DesktopCall(time=3.0, action="scroll")] * 10
+    report = ReplayReport(steps=900, missing_frames=0, duration=30.0, emergency_stop_time=None, calls=tuple(calls))
+
+    assert report.triggers() == 3
+    assert report.triggers_per_minute() == 6.0
+
+
+def test_triggers_per_minute_is_unknown_for_an_instant_recording() -> None:
+    report = ReplayReport(steps=1, missing_frames=0, duration=0.0, emergency_stop_time=None, calls=())
+
+    assert report.triggers_per_minute() is None

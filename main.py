@@ -136,6 +136,13 @@ def run_replay(path: str, requested_profile: str | None, settings: Settings, con
     if report.emergency_stop_time is not None:
         console.print(f"Emergency stop pressed at {report.emergency_stop_time:.2f}s.")
 
+    rate = report.triggers_per_minute()
+    console.print(
+        f"Actions started: {report.triggers()}"
+        + (f" ({rate:.1f} per minute)" if rate is not None else "")
+        + ". Cursor moves, scroll steps and button releases are not counted."
+    )
+
     counts = report.counts()
 
     if not counts:

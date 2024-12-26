@@ -33,6 +33,10 @@ from aegishand.vision.hand_tracker import HandTrackingResult
 
 CLOSE_KEY = ord("q")
 
+# Calls that follow a gesture that is already acting, rather than start a new
+# action, so they are not counted as triggers.
+CONTINUOUS_CALLS = frozenset({"move_cursor", "scroll", "end_drag"})
+
 
 @dataclass(frozen=True)
 class DesktopCall:
@@ -53,6 +57,15 @@ class ReplayReport:
 
     def counts(self) -> dict[str, int]:
         return dict(Counter(call.action for call in self.calls))
+
+    def triggers(self) -> int:
+        return sum(1 for call in self.calls if call.action not in CONTINUOUS_CALLS)
+
+    def triggers_per_minute(self) -> float | None:
+        if self.duration <= 0:
+            return None
+
+        return self.triggers() * 60 / self.duration
 
 
 class DryRunMouse:

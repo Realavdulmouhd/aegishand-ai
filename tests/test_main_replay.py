@@ -39,6 +39,7 @@ def test_replay_prints_what_would_have_reached_the_desktop(tmp_path: Path) -> No
     assert code == 0
     assert "left_click" in output
     assert "30 passes" in output
+    assert "Actions started: 1 (62.1 per minute)" in output
 
 
 def test_replay_can_use_another_profile(tmp_path: Path) -> None:

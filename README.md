@@ -124,6 +124,8 @@ python main.py --replay recordings\session.jsonl
 
 `--replay` runs a recording through the same recognizers, gesture confirmation, profile, safety checks and cooldowns as a live run, with the current files in `config/`. It treats control as granted, but it opens no camera or window and never imports PyAutoGUI. It prints which actions would have reached the desktop, and when. Use it to compare settings such as `safety.gesture_confirm_frames` on the same movement, or add `--profile` to try another profile.
 
+The summary also counts actions started: clicks, drag starts and system actions, without cursor moves, scroll steps or button releases. To measure false triggers on your own setup, record a few minutes of ordinary hand movement with no intent to control anything, such as talking or reaching for the keyboard in view of the camera. Every action started in its replay is a false trigger for that recording and those settings. No such figure has been measured for this project yet.
+
 Replay repeats the decisions made from the recorded landmarks. It does not run MediaPipe again, so it cannot show how another camera or different lighting would change tracking.
 
 A recording describes the shape and movement of your hand. `recordings/` is listed in `.gitignore`; keep recordings out of public repositories.
