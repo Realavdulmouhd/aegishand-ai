@@ -126,6 +126,15 @@ python main.py --replay recordings\session.jsonl
 
 The summary also counts actions started: clicks, drag starts and system actions, without cursor moves, scroll steps or button releases. To measure false triggers on your own setup, record a few minutes of ordinary hand movement with no intent to control anything, such as talking or reaching for the keyboard in view of the camera. Every action started in its replay is a false trigger for that recording and those settings. No such figure has been measured for this project yet.
 
+To tune `safety.gesture_confirm_frames`, compare settings on the same recordings:
+
+```powershell
+python main.py --replay recordings\no-intent.jsonl --confirm-frames 1,2,3,4,5
+python main.py --replay recordings\intended-clicks.jsonl --confirm-frames 1,2,3,4,5
+```
+
+A higher setting usually starts fewer accidental actions and reacts later. Choose the lowest setting that starts nothing in the first recording and still starts each action you meant in the second.
+
 Replay repeats the decisions made from the recorded landmarks. It does not run MediaPipe again, so it cannot show how another camera or different lighting would change tracking.
 
 A recording describes the shape and movement of your hand. `recordings/` is listed in `.gitignore`; keep recordings out of public repositories.

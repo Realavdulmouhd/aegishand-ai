@@ -79,3 +79,16 @@ def test_refused_permission_leaves_no_recording_behind(tmp_path: Path, monkeypat
 
     assert main.main() == 1
     assert not path.exists()
+
+
+def test_replay_compares_confirmation_settings(tmp_path: Path) -> None:
+    path = tmp_path / "session.jsonl"
+    write_recording(path, frames=4)
+
+    output = io.StringIO()
+    code = run_replay(str(path), None, load_settings(), Console(file=output, width=120), confirm_frames=[2, 6])
+
+    assert code == 0
+    cells = [[cell.strip() for cell in line.split("│")[1:3]] for line in output.getvalue().splitlines() if "│" in line]
+    # Four frames of peace are enough at 2 frames and too few at 6.
+    assert cells == [["2", "1"], ["6", "0"]]

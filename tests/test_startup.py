@@ -84,3 +84,18 @@ def test_replay_runs_on_its_own() -> None:
 
     with pytest.raises(SystemExit):
         parse_args(["--replay", "session.jsonl", "--control"])
+
+
+def test_confirm_frames_takes_a_list_with_replay() -> None:
+    assert parse_args(["--replay", "s.jsonl", "--confirm-frames", "1,3,5"]).confirm_frames == [1, 3, 5]
+
+
+def test_confirm_frames_needs_replay_and_sane_values() -> None:
+    for argv in (
+        ["--cursor", "--confirm-frames", "3"],
+        ["--replay", "s.jsonl", "--confirm-frames", "0"],
+        ["--replay", "s.jsonl", "--confirm-frames", "three"],
+        ["--replay", "s.jsonl", "--confirm-frames", "31"],
+    ):
+        with pytest.raises(SystemExit):
+            parse_args(argv)

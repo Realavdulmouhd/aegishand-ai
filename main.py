@@ -36,7 +36,7 @@ from aegishand.modes.mode_manager import ModeManager
 from aegishand.profiles.profile_manager import ProfileError, ProfileManager
 from aegishand.runtime.gesture_runtime import run_gesture_runtime
 from aegishand.runtime.recording import RecordingError, SessionRecorder, load_recording
-from aegishand.runtime.replay import replay_recording
+from aegishand.runtime.replay import ReplayReport, replay_recording
 from aegishand.safety.action_policy import ActionPolicy, ActionPolicyError
 from aegishand.safety.cooldown import CooldownManager
 from aegishand.startup import PERMISSION_PHRASE, ask_for_permission, parse_args
@@ -110,44 +110,81 @@ def confirm_desktop_control(console: Console) -> bool:
     return ask_for_permission()
 
 
-def run_replay(path: str, requested_profile: str | None, settings: Settings, console: Console) -> int:
+def run_replay(
+    path: str,
+    requested_profile: str | None,
+    settings: Settings,
+    console: Console,
+    confirm_frames: list[int] | None = None,
+) -> int:
+    frame_settings = confirm_frames or [settings.safety.gesture_confirm_frames]
+
     try:
         recording = load_recording(path)
         profile_manager = build_profile_manager(settings, requested_profile=requested_profile or recording.profile)
         action_policy = build_action_policy()
-        report = replay_recording(
-            recording,
-            profile_manager=profile_manager,
-            action_policy=action_policy,
-            safe_mode=settings.runtime.safe_mode,
-            gesture_confirm_frames=settings.safety.gesture_confirm_frames,
-        )
+        reports = [
+            replay_recording(
+                recording,
+                profile_manager=profile_manager,
+                action_policy=action_policy,
+                safe_mode=settings.runtime.safe_mode,
+                gesture_confirm_frames=frames,
+            )
+            for frames in frame_settings
+        ]
     except (RecordingError, ProfileError, ActionPolicyError) as exc:
         console.print(f"[bold red]Replay error:[/bold red] {exc}")
         return 1
 
+    report = reports[0]
     console.print(
         f"Replayed {path}: {report.steps} passes over {report.duration:.1f}s, "
         f"{report.missing_frames} without a camera frame. "
-        f"Profile [bold]{profile_manager.active_profile_name}[/bold], starting in {recording.mode} mode, "
-        f"{settings.safety.gesture_confirm_frames}-frame confirmation."
+        f"Profile [bold]{profile_manager.active_profile_name}[/bold], starting in {recording.mode} mode."
     )
 
     if report.emergency_stop_time is not None:
         console.print(f"Emergency stop pressed at {report.emergency_stop_time:.2f}s.")
 
+    if confirm_frames:
+        print_confirmation_comparison(console, frame_settings, reports)
+    else:
+        console.print(f"Gesture confirmation: {frame_settings[0]} frames.")
+        print_replay_report(console, report)
+
+    return 0
+
+
+def describe_rate(report: ReplayReport) -> str:
     rate = report.triggers_per_minute()
+    return "unknown" if rate is None else f"{rate:.1f}"
+
+
+def print_confirmation_comparison(console: Console, frame_settings: list[int], reports: list[ReplayReport]) -> None:
+    table = Table(title="Actions started for each confirmation setting")
+    table.add_column("Confirm frames", justify="right")
+    table.add_column("Actions started", justify="right")
+    table.add_column("Per minute", justify="right")
+
+    for frames, report in zip(frame_settings, reports, strict=True):
+        table.add_row(str(frames), str(report.triggers()), describe_rate(report))
+
+    console.print(table)
+    console.print("Cursor moves, scroll steps and button releases are not counted.")
+
+
+def print_replay_report(console: Console, report: ReplayReport) -> None:
     console.print(
-        f"Actions started: {report.triggers()}"
-        + (f" ({rate:.1f} per minute)" if rate is not None else "")
-        + ". Cursor moves, scroll steps and button releases are not counted."
+        f"Actions started: {report.triggers()} ({describe_rate(report)} per minute). "
+        "Cursor moves, scroll steps and button releases are not counted."
     )
 
     counts = report.counts()
 
     if not counts:
         console.print("No action would have reached the desktop.")
-        return 0
+        return
 
     table = Table(title="Actions that would have reached the desktop (control granted)")
     table.add_column("Action", style="bold")
@@ -166,8 +203,6 @@ def run_replay(path: str, requested_profile: str | None, settings: Settings, con
         for call in timeline:
             console.print(f"  {call.time:7.2f}s  {call.action}")
 
-    return 0
-
 
 def main() -> int:
     args = parse_args()
@@ -180,7 +215,7 @@ def main() -> int:
         return 1
 
     if args.replay:
-        return run_replay(args.replay, args.profile, settings, console)
+        return run_replay(args.replay, args.profile, settings, console, confirm_frames=args.confirm_frames)
 
     try:
         profile_manager = build_profile_manager(settings, requested_profile=args.profile)
