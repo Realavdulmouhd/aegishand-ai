@@ -142,53 +142,15 @@ def test_recording_with_an_unknown_mode_fails_clearly() -> None:
         replay(build_recording([PEACE], mode="juggling"))
 
 
-def test_replay_of_a_recorded_session_matches_what_the_session_did(tmp_path: Path) -> None:
-    poses = [(PEACE,)] * 8 + [()] * 40 + [(PEACE,)] * 8 + [(POINT,)] * 6 + [(FIST,)] * 4 + [(PEACE,)] * 8
-    clock_now = [0.0]
-
-    def tick() -> None:
-        clock_now[0] += FRAME_SECONDS
-
-    mode_manager = ModeManager()
-    mode_manager.set_mode("mouse")
-    safety = SafetyManager(safe_mode=True, require_permission=True)
-    safety.request_control_permission()
-    mouse = FakeMouse()
-    session = GestureSession(
-        mode_manager=mode_manager,
-        profile_manager=ProfileManager.from_yaml(path="config/gestures.yaml", active_profile="default"),
-        safety_manager=safety,
-        cooldown_manager=CooldownManager(default_seconds=0.0, clock=lambda: clock_now[0]),
-        recognizer=RuleBasedGestureRecognizer(),
-        two_hand_recognizer=NoTwoHands(),
-        hud=PassThroughHUD(),
-        mouse_controller=mouse,
-    )
-    path = tmp_path / "session.jsonl"
-
-    with SessionRecorder(path, profile="default", mode="mouse") as recorder:
-        run_session_loop(
-            session,
-            FakeCamera([make_frame() for _ in poses]),
-            ScriptedTracker(poses),
-            FakeDisplay([NO_KEY] * (len(poses) - 1) + [ord("q")], on_poll=tick),
-            clock=lambda: clock_now[0],
-            recorder=recorder,
-        )
-
-    report = replay(load_recording(path))
-
-    assert mouse.left_clicks == 2
-    assert report.count("left_click") == mouse.left_clicks
-
-
 def shifted(hand: FakeHand, dy: float) -> FakeHand:
     return replace(hand, landmarks=tuple(replace(point, y=point.y + dy) for point in hand.landmarks))
 
 
 def record_and_replay(
-    tmp_path: Path, poses: list[tuple[FakeHand, ...]], keys: dict[int, str]
+    tmp_path: Path, poses: list[tuple[FakeHand, ...] | None], keys: dict[int, str] | None = None
 ) -> tuple[FakeMouse, ReplayReport]:
+    """Run a live session over ``poses`` (``None`` is a missing camera frame), recording it, then replay it."""
+    keys = keys or {}
     clock_now = [0.0]
     key_script = [ord(keys[number]) if number in keys else NO_KEY for number in range(len(poses))] + [ord("q")]
 
@@ -215,8 +177,8 @@ def record_and_replay(
     with SessionRecorder(path, profile="default", mode="mouse") as recorder:
         run_session_loop(
             session,
-            FakeCamera([make_frame() for _ in range(len(poses) + 1)]),
-            ScriptedTracker(poses),
+            FakeCamera([None if pose is None else make_frame() for pose in poses] + [make_frame()]),
+            ScriptedTracker([pose for pose in poses if pose is not None]),
             FakeDisplay(key_script, on_poll=tick),
             clock=lambda: clock_now[0],
             recorder=recorder,
@@ -225,28 +187,55 @@ def record_and_replay(
     return mouse, replay(load_recording(path))
 
 
-def test_replay_matches_drag_scroll_and_recorded_keys(tmp_path: Path) -> None:
-    pinch = make_posed_hand(thumb=False, index=True, middle=False, ring=False, pinky=False, pinch=True)
-    palm = make_posed_hand(thumb=True, index=True, middle=True, ring=True, pinky=True)
-    palm_moving = [(shifted(palm, -0.2 + 0.03 * step),) for step in range(12)]
-    poses = (
-        [(pinch,)] * 8
-        + [()] * 2
-        + palm_moving
-        + [(PEACE,)] * 8
-        + [(POINT,)] * 4
-        + [(PEACE,)] * 8
-        + palm_moving
-    )
-    # Pause and resume while peace is held, then switch to scroll mode before the last palm.
-    mouse, report = record_and_replay(tmp_path, poses, keys={21: "p", 24: "p", 40: "m"})
-
-    assert mouse.drag_starts == 1 and mouse.left_clicks >= 1 and mouse.scroll_amounts
+def assert_same_mouse_calls(mouse: FakeMouse, report: ReplayReport) -> None:
     assert report.count("drag") == mouse.drag_starts
     assert report.count("end_drag") == mouse.mouse_up_count
     assert report.count("left_click") == mouse.left_clicks
     assert report.count("right_click") == mouse.right_clicks
     assert report.count("scroll") == len(mouse.scroll_amounts)
+
+
+def test_replay_of_a_recorded_session_matches_what_the_session_did(tmp_path: Path) -> None:
+    poses = [(PEACE,)] * 8 + [()] * 40 + [(PEACE,)] * 8 + [(POINT,)] * 6 + [(FIST,)] * 4 + [(PEACE,)] * 8
+
+    mouse, report = record_and_replay(tmp_path, poses)
+
+    assert mouse.left_clicks == 2
+    assert_same_mouse_calls(mouse, report)
+
+
+def test_replay_matches_drag_scroll_and_recorded_keys(tmp_path: Path) -> None:
+    pinch = make_posed_hand(thumb=False, index=True, middle=False, ring=False, pinky=False, pinch=True)
+    three = make_posed_hand(thumb=False, index=True, middle=True, ring=True, pinky=False)
+    palm = make_posed_hand(thumb=True, index=True, middle=True, ring=True, pinky=True)
+    palm_moving: list[tuple[FakeHand, ...] | None] = [(shifted(palm, -0.2 + 0.03 * step),) for step in range(12)]
+    poses: list[tuple[FakeHand, ...] | None] = (
+        [(pinch,)] * 8  # 0-7
+        + [(three,)] * 6  # 8-13
+        + palm_moving  # 14-25
+        + [(PEACE,)] * 8  # 26-33
+        + [(POINT,)] * 4  # 34-37
+        + [(PEACE,)] * 8  # 38-45
+    )
+    # P during the scroll stops it until P resumes; "2" picks scroll mode, where peace does not click.
+    mouse, report = record_and_replay(tmp_path, poses, keys={17: "p", 22: "p", 36: "2"})
+
+    assert mouse.drag_starts == 1 and mouse.right_clicks == 1 and mouse.left_clicks == 1
+    assert mouse.scroll_amounts
+    assert_same_mouse_calls(mouse, report)
+
+
+def test_replay_matches_missing_frames_and_an_emergency_stop(tmp_path: Path) -> None:
+    pinch = make_posed_hand(thumb=False, index=True, middle=False, ring=False, pinky=False, pinch=True)
+    poses: list[tuple[FakeHand, ...] | None] = (
+        [(pinch,)] * 6 + [None] * 3 + [(pinch,)] * 6 + [(PEACE,)] * 6 + [None] * 2 + [(POINT,)] * 20 + [(PEACE,)] * 6
+    )
+    # Without the emergency stop the second peace would click again.
+    mouse, report = record_and_replay(tmp_path, poses, keys={25: "e"})
+
+    assert mouse.drag_starts == 2 and mouse.left_clicks == 1
+    assert report.missing_frames == 5
+    assert_same_mouse_calls(mouse, report)
 
 
 def test_triggers_per_minute_leaves_out_cursor_moves_scroll_steps_and_releases() -> None:
