@@ -33,7 +33,8 @@ WINDOW_TITLE = "AegisHand AI Gesture Runtime"
 ZOOM_GESTURES = frozenset({GestureType.TWO_HAND_ZOOM_IN, GestureType.TWO_HAND_ZOOM_OUT})
 ZOOM_ACTIONS = frozenset({"presentation_zoom_in", "presentation_zoom_out"})
 MODE_SHORTCUT_KEYS = frozenset(ord(str(number)) for number in range(1, 8))
-CLOSE_KEYS = frozenset({KEY_ESCAPE, ord("q")})
+QUIT_KEY = ord("q")
+CLOSE_KEYS = frozenset({KEY_ESCAPE, QUIT_KEY})
 EMERGENCY_KEY = ord("e")
 PAUSE_KEY = ord("p")
 NEXT_MODE_KEY = ord("m")
@@ -386,8 +387,8 @@ def run_session_loop(
             else:
                 missing_frame_logged = False
                 result = tracker.process_frame(camera_frame.image)
-                # Read after tracking, when the session's cooldowns read it, so
-                # a replay of this time makes the same cooldown decisions.
+                # Read after tracking, just before the session's cooldowns read
+                # the clock, so a replay of this time makes the same decisions.
                 now = last_frame_time = clock()
                 display.show(session.process_frame(camera_frame, result))
                 key = display.poll_key(1)
