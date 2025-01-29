@@ -146,16 +146,28 @@ def test_loading_a_binary_file_fails_with_a_clear_error(tmp_path: Path) -> None:
     path = tmp_path / "session.jsonl"
     path.write_bytes(b"\xff\xfe\x00binary")
 
-    with pytest.raises(RecordingError, match="not a text file"):
+    with pytest.raises(RecordingError, match="not UTF-8 text"):
         load_recording(path)
 
 
-def test_loading_a_header_without_profile_or_mode_fails(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("fields", "missing"),
+    [('"mode": "mouse"', "profile"), ('"profile": "default"', "mode"), ('"profile": 5, "mode": "mouse"', "profile")],
+)
+def test_loading_a_header_without_text_profile_or_mode_fails(tmp_path: Path, fields: str, missing: str) -> None:
     path = tmp_path / "session.jsonl"
-    path.write_text('{"format": "aegishand-landmarks", "version": 1}\n')
+    path.write_text('{"format": "aegishand-landmarks", "version": 1, ' + fields + "}\n")
 
-    with pytest.raises(RecordingError, match="profile"):
+    with pytest.raises(RecordingError, match=f"has no text '{missing}'"):
         load_recording(path)
+
+
+def test_recording_saved_with_a_byte_order_mark_loads(tmp_path: Path) -> None:
+    path = tmp_path / "session.jsonl"
+    record(path, [(0.0, None, NO_KEY)])
+    path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
+
+    assert len(load_recording(path).steps) == 1
 
 
 def test_loading_a_step_with_a_missing_field_names_the_field(tmp_path: Path) -> None:

@@ -104,11 +104,12 @@ def load_recording(path: str | Path) -> Recording:
     path = Path(path)
 
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        # utf-8-sig also accepts the byte order mark some Windows editors add.
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
     except FileNotFoundError as exc:
         raise RecordingError(f"Recording not found: {path}") from exc
     except UnicodeDecodeError as exc:
-        raise RecordingError(f"{path} is not a text file, so it cannot be a recording.") from exc
+        raise RecordingError(f"{path} is not UTF-8 text, so it cannot be a recording.") from exc
     except OSError as exc:
         raise RecordingError(f"Cannot read recording {path}: {exc}") from exc
 
@@ -127,7 +128,7 @@ def load_recording(path: str | Path) -> Recording:
 
     for field_name in ("profile", "mode"):
         if not isinstance(header.get(field_name), str):
-            raise RecordingError(f"{path} has no '{field_name}' in its first line.")
+            raise RecordingError(f"{path} has no text '{field_name}' in its first line.")
 
     steps = []
 
