@@ -251,6 +251,12 @@ def main() -> int:
     safety_manager = build_safety_manager(settings)
     air_canvas_config = build_air_canvas_config(settings)
 
+    # Checked before the permission prompt so nobody types the phrase for nothing.
+    # Opening the file still refuses an existing one, in case it appears meanwhile.
+    if args.record and Path(args.record).exists():
+        console.print(f"[bold red]Recording error:[/bold red] {args.record} already exists. Choose a new file name.")
+        return 1
+
     desktop_control_enabled = False
 
     if args.control:
