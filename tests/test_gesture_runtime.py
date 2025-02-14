@@ -11,7 +11,7 @@ from aegishand.drawing.air_canvas import AirCanvas
 from aegishand.gestures.gesture_types import GestureType
 from aegishand.modes.mode_manager import ModeManager
 from aegishand.profiles.profile_manager import ProfileManager
-from aegishand.runtime.gesture_runtime import GestureSession, run_session_loop
+from aegishand.runtime.gesture_runtime import RUNTIME_KEYS, GestureSession, run_session_loop
 from aegishand.runtime.recording import SessionRecorder, load_recording
 from aegishand.safety.cooldown import CooldownManager
 from aegishand.safety.safety_manager import SafetyManager
@@ -488,9 +488,8 @@ def test_recorded_frame_time_is_read_after_tracking(tmp_path: Path) -> None:
 def test_keys_outside_the_runtime_set_change_nothing() -> None:
     session, safety, mode_manager = make_session([GestureType.INDEX_POINT], mouse=FakeMouse())
 
-    for key in (ord("x"), ord("8"), ord("E")):
-        assert session.handle_key(key) is False
+    for key in set(range(256)) - RUNTIME_KEYS:
+        assert session.handle_key(key) is False, key
 
     assert safety.control_enabled and not safety.emergency_stopped
     assert mode_manager.get_mode().value == "mouse"
-
