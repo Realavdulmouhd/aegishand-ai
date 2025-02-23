@@ -238,13 +238,44 @@ def test_replay_matches_missing_frames_and_an_emergency_stop(tmp_path: Path) -> 
     assert_same_mouse_calls(mouse, report)
 
 
-def test_triggers_per_minute_leaves_out_cursor_moves_scroll_steps_and_releases() -> None:
-    calls = [DesktopCall(time=1.0, action=name) for name in ["left_click", "left_click", "drag", "end_drag"]]
-    calls += [DesktopCall(time=2.0, action="move_cursor")] * 50 + [DesktopCall(time=3.0, action="scroll")] * 10
-    report = ReplayReport(steps=900, missing_frames=0, duration=30.0, emergency_stop_time=None, calls=tuple(calls))
+def report_of(calls: list[tuple[float, str]], duration: float = 30.0) -> ReplayReport:
+    return ReplayReport(
+        steps=900,
+        missing_frames=0,
+        duration=duration,
+        emergency_stop_time=None,
+        calls=tuple(DesktopCall(time=time, action=action) for time, action in calls),
+    )
 
-    assert report.triggers() == 3
+
+def test_cursor_moves_and_button_releases_are_not_triggers() -> None:
+    report = report_of([(0.1 * step, "move_cursor") for step in range(50)] + [(6.0, "drag"), (7.0, "end_drag")])
+
+    assert report.triggers() == 1
+
+
+def test_each_click_and_drag_start_is_a_trigger() -> None:
+    report = report_of([(1.0, "left_click"), (1.6, "left_click"), (2.0, "drag")])
+
+    assert report.trigger_counts() == {"left_click": 2, "drag": 1}
     assert report.triggers_per_minute() == 6.0
+
+
+def test_a_run_of_repeating_calls_is_one_trigger_until_a_long_gap() -> None:
+    scroll_burst = [(1.0 + 0.1 * step, "scroll") for step in range(10)]
+    volume_hold = [(5.0 + 0.55 * step, "volume_up") for step in range(9)]
+    later_scroll = [(20.0, "scroll")]
+
+    report = report_of(scroll_burst + volume_hold + later_scroll)
+
+    assert report.trigger_counts() == {"scroll": 2, "volume_up": 1}
+
+
+def test_held_volume_gesture_in_a_replay_is_one_trigger() -> None:
+    report = replay(build_recording([POINT] * 150, mode="volume"))
+
+    assert report.count("volume_up") > 1
+    assert report.trigger_counts() == {"volume_up": 1}
 
 
 def test_triggers_per_minute_is_unknown_for_an_instant_recording() -> None:

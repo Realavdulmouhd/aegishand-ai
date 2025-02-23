@@ -42,7 +42,8 @@ def test_replay_prints_what_would_have_reached_the_desktop(tmp_path: Path) -> No
     assert code == 0
     assert "left_click" in output
     assert "30 passes" in output
-    assert "Actions started: 1 (62.1 per minute)" in output
+    # One click over the 29/30 s between the first and last of 30 frames.
+    assert "Triggers: 1 (62.1 per minute)" in output
 
 
 def test_replay_can_use_another_profile(tmp_path: Path) -> None:
@@ -113,6 +114,6 @@ def test_replay_compares_confirmation_settings(tmp_path: Path) -> None:
     code = run_replay(str(path), None, load_settings(), Console(file=output, width=120), confirm_frames=[2, 6])
 
     assert code == 0
-    cells = [[cell.strip() for cell in line.split("│")[1:3]] for line in output.getvalue().splitlines() if "│" in line]
+    rows = [[cell.strip() for cell in line.split("│")[1:-1]] for line in output.getvalue().splitlines() if "│" in line]
     # Four frames of peace are enough at 2 frames and too few at 6.
-    assert cells == [["2", "1"], ["6", "0"]]
+    assert [[row[0], row[1], row[3]] for row in rows] == [["2", "1", "left_click 1"], ["6", "0", ""]]

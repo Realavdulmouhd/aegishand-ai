@@ -161,24 +161,29 @@ def describe_rate(report: ReplayReport) -> str:
     return "unknown" if rate is None else f"{rate:.1f}"
 
 
+TRIGGER_NOTE = (
+    "Cursor moves and button releases are not counted. A run of scroll, volume or brightness steps "
+    "counts once, until it pauses for more than a second."
+)
+
+
 def print_confirmation_comparison(console: Console, frame_settings: list[int], reports: list[ReplayReport]) -> None:
-    table = Table(title="Actions started for each confirmation setting")
+    table = Table(title="Triggers for each confirmation setting")
     table.add_column("Confirm frames", justify="right")
-    table.add_column("Actions started", justify="right")
+    table.add_column("Triggers", justify="right")
     table.add_column("Per minute", justify="right")
+    table.add_column("By action")
 
     for frames, report in zip(frame_settings, reports, strict=True):
-        table.add_row(str(frames), str(report.triggers()), describe_rate(report))
+        by_action = ", ".join(f"{action} {count}" for action, count in sorted(report.trigger_counts().items()))
+        table.add_row(str(frames), str(report.triggers()), describe_rate(report), by_action)
 
     console.print(table)
-    console.print("Cursor moves, scroll steps and button releases are not counted.")
+    console.print(TRIGGER_NOTE)
 
 
 def print_replay_report(console: Console, report: ReplayReport) -> None:
-    console.print(
-        f"Actions started: {report.triggers()} ({describe_rate(report)} per minute). "
-        "Cursor moves, scroll steps and button releases are not counted."
-    )
+    console.print(f"Triggers: {report.triggers()} ({describe_rate(report)} per minute). {TRIGGER_NOTE}")
 
     counts = report.counts()
 

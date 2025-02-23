@@ -122,9 +122,9 @@ python main.py --replay recordings\session.jsonl
 
 `--record` works with `--hands` or `--cursor`. For each pass of the runtime loop, including passes where the camera gave no frame, it saves the time, the 21 landmarks of each tracked hand, and any key from the table above that you pressed. It saves no camera images and no other keys, and it will not overwrite a file that already exists.
 
-`--replay` runs a recording through the same recognizers, gesture confirmation, profile, safety checks and cooldowns as a live run, with the current files in `config/`. It treats control as granted, but it opens no camera or window and never imports PyAutoGUI. It prints which actions would have reached the desktop, and when. Use it to compare settings such as `safety.gesture_confirm_frames` on the same movement, or add `--profile` to try another profile.
+`--replay` runs a recording through the same recognizers, gesture confirmation, profile, safety checks and cooldowns as a live run, with the current files in `config/`. It treats control as granted, but it opens no camera or window and never imports PyAutoGUI. It prints which actions would have reached the desktop, and when; with `--confirm-frames` it prints a comparison table instead. Use it to compare settings such as `safety.gesture_confirm_frames` on the same movement, or add `--profile` to try another profile.
 
-The summary also counts actions started: clicks, drag starts and system actions, without cursor moves, scroll steps or button releases. To measure false triggers on your own setup, record a few minutes of ordinary hand movement with no intent to control anything, such as talking or reaching for the keyboard in view of the camera. Every action started in its replay is a false trigger for that recording and those settings. No such figure has been measured for this project yet.
+The summary also counts triggers. Each click, drag start, media key, slide control or lock is one trigger. A run of scroll, volume or brightness steps is one trigger until it pauses for more than a second. Cursor moves and button releases are not counted, so this measure does not show a cursor that drifts. To measure false triggers on your own setup, record a few minutes of ordinary hand movement with no intent to control anything, such as talking or reaching for the keyboard in view of the camera. Every trigger in its replay is a false trigger for that recording and those settings. No such figure has been measured for this project yet.
 
 To tune `safety.gesture_confirm_frames`, compare settings on the same recordings:
 
@@ -133,7 +133,7 @@ python main.py --replay recordings\no-intent.jsonl --confirm-frames 1,2,3,4,5
 python main.py --replay recordings\intended-clicks.jsonl --confirm-frames 1,2,3,4,5
 ```
 
-A higher setting usually starts fewer accidental actions and reacts later. Choose the lowest setting that starts nothing in the first recording and still starts each action you meant in the second.
+The table gives the triggers for each setting, by action. A higher setting usually gives fewer accidental triggers and reacts later. Choose the lowest setting with no triggers in the first recording that still triggers each action you meant in the second.
 
 Replay repeats the decisions made from the recorded landmarks. It does not run MediaPipe again, so it cannot show how another camera or different lighting would change tracking.
 

@@ -87,7 +87,7 @@ def test_replay_runs_on_its_own() -> None:
 
 
 def test_confirm_frames_takes_a_list_with_replay() -> None:
-    assert parse_args(["--replay", "s.jsonl", "--confirm-frames", "1,3,5"]).confirm_frames == [1, 3, 5]
+    assert parse_args(["--replay", "s.jsonl", "--confirm-frames", "5,1,3,3"]).confirm_frames == [1, 3, 5]
 
 
 def test_confirm_frames_needs_replay_and_sane_values() -> None:

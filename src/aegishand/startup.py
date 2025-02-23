@@ -22,7 +22,7 @@ def confirm_frame_list(text: str) -> list[int]:
     if not all(1 <= value <= MAX_CONFIRM_FRAMES for value in values):
         raise argparse.ArgumentTypeError(f"each value must be between 1 and {MAX_CONFIRM_FRAMES}")
 
-    return values
+    return sorted(set(values))
 
 
 def build_parser() -> argparse.ArgumentParser:

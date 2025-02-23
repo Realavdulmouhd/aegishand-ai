@@ -31,9 +31,13 @@ from aegishand.safety.safety_manager import SafetyManager
 from aegishand.ui.hud import HUDStatus
 from aegishand.vision.hand_tracker import HandTrackingResult
 
-# Calls that follow a gesture that is already acting, rather than start a new
-# action, so they are not counted as triggers.
-CONTINUOUS_CALLS = frozenset({"move_cursor", "scroll", "end_drag"})
+# Calls that never count as a trigger: they follow a hand that is already acting.
+NOT_TRIGGERS = frozenset({"move_cursor", "end_drag"})
+
+# Calls that repeat while a gesture is held. A run of them counts as one trigger
+# until the gap is longer than any repeat cooldown (brightness is the longest, 0.85 s).
+REPEATING_CALLS = frozenset({"scroll", "volume_up", "volume_down", "brightness_up", "brightness_down"})
+REPEAT_GAP_SECONDS = 1.0
 
 
 @dataclass(frozen=True)
@@ -56,8 +60,26 @@ class ReplayReport:
     def counts(self) -> dict[str, int]:
         return dict(Counter(call.action for call in self.calls))
 
+    def trigger_counts(self) -> dict[str, int]:
+        counts: Counter[str] = Counter()
+        last_time: dict[str, float] = {}
+
+        for call in self.calls:
+            if call.action in NOT_TRIGGERS:
+                continue
+
+            previous = last_time.get(call.action)
+            last_time[call.action] = call.time
+
+            if call.action in REPEATING_CALLS and previous is not None and call.time - previous <= REPEAT_GAP_SECONDS:
+                continue
+
+            counts[call.action] += 1
+
+        return dict(counts)
+
     def triggers(self) -> int:
-        return sum(1 for call in self.calls if call.action not in CONTINUOUS_CALLS)
+        return sum(self.trigger_counts().values())
 
     def triggers_per_minute(self) -> float | None:
         if self.duration <= 0:
