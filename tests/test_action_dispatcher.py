@@ -475,3 +475,15 @@ def test_safe_mode_checks_scroll_and_drag_variants_on_the_gesture_path(tmp_path)
 
     assert mouse.scroll_amounts == []
     assert drag.executed is False
+
+
+def test_project_policy_blocks_the_workstation_lock_in_safe_mode() -> None:
+    from aegishand.safety.action_policy import ActionPolicy
+
+    dispatcher, _, system, _, _ = make_dispatcher()
+    dispatcher.action_policy = ActionPolicy.from_yaml("config/action_policies.yaml")
+
+    result = dispatcher.dispatch_action("security_lock")
+
+    assert system.calls == []
+    assert "safe mode" in result.message.lower()

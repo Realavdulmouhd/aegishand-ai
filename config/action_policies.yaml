@@ -15,3 +15,6 @@ actions:
 
   pause_control:
     risk: low
+
+  security_lock:
+    risk: high

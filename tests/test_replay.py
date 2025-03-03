@@ -282,3 +282,4 @@ def test_triggers_per_minute_is_unknown_for_an_instant_recording() -> None:
     report = ReplayReport(steps=1, missing_frames=0, duration=0.0, emergency_stop_time=None, calls=())
 
     assert report.triggers_per_minute() is None
+

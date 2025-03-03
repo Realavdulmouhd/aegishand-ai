@@ -47,4 +47,9 @@ def test_lists_high_risk_actions(tmp_path: Path) -> None:
     )
 
     assert policy.high_risk_actions() == ("security_lock",)
-    assert ActionPolicy.from_yaml("config/action_policies.yaml").high_risk_actions() == ()
+
+
+def test_project_policy_marks_only_the_workstation_lock_high_risk() -> None:
+    policy = ActionPolicy.from_yaml("config/action_policies.yaml")
+
+    assert policy.high_risk_actions() == ("security_lock",)
