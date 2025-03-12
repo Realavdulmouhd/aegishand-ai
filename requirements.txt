@@ -9,4 +9,3 @@ pyautogui
 screen-brightness-control
 scikit-learn
 joblib
-pyinstaller
