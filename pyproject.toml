@@ -7,6 +7,7 @@ name = "aegishand-ai"
 version = "0.1.0"
 description = "Webcam hand-gesture control of the desktop, gated by explicit permission and safety checks."
 readme = "README.md"
+license = { file = "LICENSE" }
 requires-python = ">=3.11"
 dependencies = [
     "PyYAML",

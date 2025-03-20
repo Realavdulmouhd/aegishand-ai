@@ -234,6 +234,10 @@ Next work includes measuring false triggers and emergency-stop timing on real ha
 
 The long-term goal is a reusable hand interaction system that developers can understand and extend without weakening its safety boundary.
 
+## License
+
+MIT. See [`LICENSE`](LICENSE).
+
 ## About me
 
 I'm **Abdurrahman Suleiman**, also known as [Realavdulmouhd](https://github.com/Realavdulmouhd). My route into this project began with cybersecurity studies at BUK Kano in 2024 and a strong interest in software engineering. I have continued the work while studying abroad.
