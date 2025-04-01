@@ -276,6 +276,10 @@ class ActionDispatcher:
             return self._execute_safety_action(action_name)
 
         if action_name in LOCAL_ACTIONS:
+            if not self.safety_manager.local_actions_allowed:
+                reason = "emergency stop is active" if self.safety_manager.emergency_stopped else "control is paused"
+                return self._result(action_name, False, f"Blocked '{action_name}' because {reason}.", preview_only=True)
+
             return self._result(action_name, True, f"Local action '{action_name}' ready.", preview_only=True)
 
         return self._result(

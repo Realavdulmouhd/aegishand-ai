@@ -11,6 +11,9 @@ class SafetyManager:
     emergency_stopped: bool = False
     last_block_reason: str = "none"
     permission_granted: bool = field(default=False, init=False)
+    # Separate from control_enabled: in preview, control is never on, but a
+    # pause still has to stop air drawing.
+    paused: bool = field(default=False, init=False)
 
     def __post_init__(self) -> None:
         # Starting with control enabled means the caller already holds permission.
@@ -23,9 +26,11 @@ class SafetyManager:
 
         self.permission_granted = True
         self.control_enabled = True
+        self.paused = False
         self.last_block_reason = "none"
 
     def pause_control(self) -> None:
+        self.paused = True
         self.control_enabled = False
         self.last_block_reason = "Control is paused."
 
@@ -33,6 +38,8 @@ class SafetyManager:
         if self.emergency_stopped:
             self.last_block_reason = "Emergency stop is active. Restart the runtime to control again."
             return
+
+        self.paused = False
 
         if self.require_permission and not self.permission_granted:
             self.last_block_reason = "Control permission was never granted."
@@ -45,6 +52,11 @@ class SafetyManager:
         self.emergency_stopped = True
         self.control_enabled = False
         self.last_block_reason = "Emergency stop was triggered."
+
+    @property
+    def local_actions_allowed(self) -> bool:
+        """Air drawing needs no permission, but stops while paused or after an emergency stop."""
+        return not self.paused and not self.emergency_stopped
 
     def can_execute_action(self, action_name: str, is_dangerous: bool = False) -> bool:
         if self.emergency_stopped:

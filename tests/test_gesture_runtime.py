@@ -7,7 +7,7 @@ import pytest
 
 from aegishand.camera.camera_stream import CameraStreamError
 from aegishand.control.system_controller import SystemActionResult
-from aegishand.drawing.air_canvas import AirCanvas
+from aegishand.drawing.air_canvas import AirCanvas, DrawingStatus
 from aegishand.gestures.gesture_types import GestureType
 from aegishand.modes.mode_manager import ModeManager
 from aegishand.profiles.profile_manager import ProfileManager
@@ -16,6 +16,7 @@ from aegishand.runtime.recording import SessionRecorder, load_recording
 from aegishand.safety.cooldown import CooldownManager
 from aegishand.safety.safety_manager import SafetyManager
 from aegishand.vision.hand_tracker import HandTrackingResult
+from aegishand.vision.landmark_utils import NormalizedLandmark
 from fakes import (
     FakeCamera,
     FakeClock,
@@ -43,11 +44,14 @@ def make_session(
     mode: str = "mouse",
     confirm_frames: int = 1,
     cooldown: CooldownManager | None = None,
+    grant_permission: bool = True,
 ) -> tuple[GestureSession, SafetyManager, ModeManager]:
     mode_manager = ModeManager()
     mode_manager.set_mode(mode)
     safety = SafetyManager(safe_mode=True, require_permission=True)
-    safety.request_control_permission()
+
+    if grant_permission:
+        safety.request_control_permission()
 
     session = GestureSession(
         mode_manager=mode_manager,
@@ -493,3 +497,61 @@ def test_keys_outside_the_runtime_set_change_nothing() -> None:
 
     assert safety.control_enabled and not safety.emergency_stopped
     assert mode_manager.get_mode().value == "mouse"
+
+
+class CountingCanvas(AirCanvas):
+    """Notes, for each pass, whether a point was drawn."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.drawn: list[bool] = [False]
+
+    def draw_point(self, landmark: NormalizedLandmark, frame_width: int, frame_height: int) -> DrawingStatus:
+        self.drawn[-1] = True
+        return super().draw_point(landmark, frame_width, frame_height)
+
+    def next_pass(self) -> None:
+        self.drawn.append(False)
+
+
+def draw_with_keys(keys: list[int], gestures: list[GestureType] | None = None, **options: object) -> list[bool]:
+    canvas = CountingCanvas()
+    session, _, _ = make_session(
+        gestures or [GestureType.INDEX_POINT], air_canvas=canvas, mode="drawing", mouse=FakeMouse(), **options
+    )
+    run_session_loop(
+        session,
+        FakeCamera([make_frame() for _ in keys]),
+        FakeTracker(),
+        FakeDisplay(keys + [ord("q")], on_poll=canvas.next_pass),
+        clock=FakeClock(step=0.0),
+    )
+    # A key is read after its pass has drawn, so it takes effect from the next pass.
+    return canvas.drawn[: len(keys)]
+
+
+def test_emergency_stop_stops_drawing() -> None:
+    drawn = draw_with_keys([NO_KEY, NO_KEY, ord("e"), NO_KEY, NO_KEY])
+
+    assert drawn == [True, True, True, False, False]
+
+
+def test_pause_stops_drawing_until_resumed() -> None:
+    drawn = draw_with_keys([NO_KEY, ord("p"), NO_KEY, ord("p"), NO_KEY, NO_KEY])
+
+    assert drawn == [True, True, False, False, True, True]
+
+
+def test_fist_pause_stops_drawing() -> None:
+    gestures = [GestureType.INDEX_POINT, GestureType.FIST, GestureType.INDEX_POINT, GestureType.INDEX_POINT]
+
+    drawn = draw_with_keys([NO_KEY] * 4, gestures=gestures)
+
+    assert drawn == [True, False, False, False]
+
+
+def test_drawing_works_in_preview_and_pauses_there_too() -> None:
+    drawn = draw_with_keys([NO_KEY, ord("p"), NO_KEY, ord("p"), NO_KEY], grant_permission=False)
+
+    assert drawn == [True, True, False, False, True]
+

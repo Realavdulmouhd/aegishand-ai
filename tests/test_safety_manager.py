@@ -84,3 +84,24 @@ def test_pause_blocks_actions_when_permission_is_not_required() -> None:
 
     assert manager.can_execute_action("left_click") is False
     assert "paused" in manager.last_block_reason.lower()
+
+
+def test_resume_without_permission_ends_the_pause_but_leaves_control_off() -> None:
+    safety = SafetyManager(safe_mode=True, require_permission=True)
+
+    safety.pause_control()
+    assert safety.local_actions_allowed is False
+
+    safety.resume_control()
+    assert safety.local_actions_allowed is True
+    assert safety.control_enabled is False
+
+
+def test_emergency_stop_blocks_local_actions_even_after_resume() -> None:
+    safety = SafetyManager(safe_mode=True, require_permission=True)
+    safety.request_control_permission()
+
+    safety.trigger_emergency_stop()
+    safety.resume_control()
+
+    assert safety.local_actions_allowed is False

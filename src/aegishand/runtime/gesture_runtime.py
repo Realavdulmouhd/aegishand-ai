@@ -188,9 +188,12 @@ class GestureSession:
         return False
 
     def release_held_input(self) -> None:
-        """Release a held mouse button, if any. Safe to call at any time."""
+        """Release a held mouse button and lift the drawing pen. Safe to call at any time."""
         if self.mouse_controller is not None and self.mouse_controller.drag_active:
             self.mouse_controller.end_drag()
+
+        if self.air_canvas is not None:
+            self.air_canvas.lift_pen()
 
     def _skips_confirmation(self, gesture: RecognizedGesture) -> bool:
         # Only gestures that pause control react on the first frame. Two-hand
@@ -212,29 +215,22 @@ class GestureSession:
         return self.recognizer.recognize(primary_hand)
 
     def _toggle_pause(self) -> None:
-        if self.safety_manager.control_enabled:
+        if not self.safety_manager.paused:
             self.safety_manager.pause_control()
             self.release_held_input()
             self._log_event("control_paused", "Control paused from keyboard.")
             self._info("Control paused from keyboard")
             return
 
-        if self.mouse_controller is None or not self.mouse_controller.desktop_control_enabled:
-            return
-
         self.safety_manager.resume_control()
 
-        if self.safety_manager.control_enabled:
+        if not self.safety_manager.paused:
             self._log_event("control_resumed", "Control resumed from keyboard.")
             self._info("Control resumed from keyboard")
 
     def _after_mode_change(self, new_mode: Any, message: str) -> None:
         self.release_held_input()
         self.dispatcher.keep_hold_across_mode_change()
-
-        if self.air_canvas is not None:
-            self.air_canvas.lift_pen()
-
         self._log_event("mode_changed", message, mode=new_mode.value)
         self._info(f"Mode changed to {new_mode.value}")
 
@@ -246,11 +242,11 @@ class GestureSession:
     ) -> None:
         assert self.air_canvas is not None
 
-        if dispatch_result.action_name == "clear_canvas":
+        if dispatch_result.action_name == "clear_canvas" and dispatch_result.executed:
             self._log_event("drawing", self.air_canvas.clear().message, mode=self._mode())
             return
 
-        if dispatch_result.action_name != "draw_air" or primary_hand is None:
+        if dispatch_result.action_name != "draw_air" or not dispatch_result.executed or primary_hand is None:
             self.air_canvas.lift_pen()
             return
 

@@ -49,7 +49,7 @@ The dispatcher works through these in order and stops at the first one that says
 7. **Cooldown.** Each action has a minimum interval. Volume and brightness repeat under it while the gesture is held. A discrete action blocked by its cooldown has used up its hold.
 8. **Controller.** Without desktop permission the controllers return a preview result and never import PyAutoGUI.
 
-Local actions (`draw_air`, `clear_canvas`) affect only the preview window and skip steps 6 and 7. `security_pause` and `security_resume` change AegisHand's own state and skip step 6; resume still requires permission that was granted earlier.
+Local actions (`draw_air`, `clear_canvas`) affect only the preview window. They skip the permission check and the cooldown, but the safety manager blocks them while control is paused and after an emergency stop. Pause is its own state, so a pause stops drawing in preview too. `security_pause` and `security_resume` change AegisHand's own state and skip step 6; resume still requires permission that was granted earlier.
 
 Changing mode while a gesture is held does not fire that gesture's action in the new mode; the gesture has to change first.
 
@@ -58,7 +58,7 @@ Changing mode while a gesture is held does not fire that gesture's action in the
 - **Camera gives no frame.** The frame counts as hand loss: continuous actions stop and keys are still read. After `safety.camera_timeout_seconds` without a frame the loop raises `CameraStreamError`.
 - **Error inside the loop.** A `finally` block releases any held mouse button before the error propagates.
 - **PyAutoGUI fail-safe.** Calls that hit the fail-safe raise `MouseControllerError` or `SystemControllerError`, which `main.py` reports. Releasing a held button is retried once with the fail-safe check off for that call.
-- **Mode change, pause, emergency stop.** Each releases a held mouse button.
+- **Mode change, pause, emergency stop.** Each releases a held mouse button and lifts the drawing pen.
 
 ## Recording and replay
 
