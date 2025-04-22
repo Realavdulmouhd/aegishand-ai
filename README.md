@@ -65,7 +65,7 @@ A separate set of modules under `core/`, `intent/`, `interaction/`, `sandbox/` a
 | Safety | Explicit desktop-control permission, multi-frame gesture confirmation, once-per-hold discrete actions, pause, emergency stop, camera-loss stop, risk-based safe mode, PyAutoGUI fail-safe corner, cooldowns |
 | User interface | Terminal start-up summary and an OpenCV preview window with the HUD |
 | Diagnostics | Local JSON-lines event log and application log, both size-capped; landmark recording and replay; health check script |
-| Research work | Typed runtime events, gesture stabilization, intent resolution, safety gate, calibration and interaction grammar foundations |
+| Research work (experimental) | Typed runtime events, gesture stabilization, intent resolution, safety gate, calibration and interaction grammar foundations |
 
 This is an experimental Windows-first application. Hardware support, focus behavior, lighting and recognition quality affect results. An implemented module is not the same thing as a validated real-world capability.
 
@@ -224,7 +224,7 @@ tools/                    Project verification script
 docs/                     Design notes
 ```
 
-The `core/`, `intent/`, `interaction/`, `sandbox/` and `calibration/` folders hold foundation work that is not yet wired into the active runtime.
+The `core/`, `intent/`, `interaction/`, `sandbox/` and `calibration/` folders hold experimental foundation work that is not yet wired into the active runtime. `IntentResolver` reads its gesture mappings from the active profile, the same way the live dispatcher does.
 
 ## What still needs engineering attention
 

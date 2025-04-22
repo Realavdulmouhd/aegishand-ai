@@ -66,9 +66,9 @@ Changing mode while a gesture is held does not fire that gesture's action in the
 
 Replay feeds the recorded steps back through the same loop. One object plays the camera, the tracker, the window and the clock, so frame order, missing frames, key presses and cooldown times all follow the recording. The safety manager starts with permission granted and the controllers only note what they were asked to do, so the report lists what a `--cursor --control` run would have sent to the desktop. The live loop and the replay share the recognizers, gate, dispatcher, safety manager and cooldowns; the controllers, HUD and air canvas differ. A test records a simulated session and checks that replay produces the same clicks.
 
-## Foundation modules not on the live path
+## Experimental foundation modules not on the live path
 
-`core/`, `intent/`, `interaction/`, `sandbox/`, `calibration/`, `runtime/pipeline.py`, `runtime/session_context.py`, `safety/safety_gate.py` and `gestures/gesture_stabilizer.py` (with `dwell_detector.py` and `gesture_history.py`) describe a more formal intent-first design: stable gestures become typed intents, a safety gate approves them, and a sandbox can simulate them. They are covered by tests in `tests/test_foundation_modules.py` and `tests/test_gesture_stabilizer.py`, but the running application does not use them. Their mappings differ from the live profiles; for example, `IntentResolver` maps `pinch` to a left click, while the default profile maps it to drag.
+`core/`, `intent/`, `interaction/`, `sandbox/`, `calibration/`, `runtime/pipeline.py`, `runtime/session_context.py`, `safety/safety_gate.py` and `gestures/gesture_stabilizer.py` (with `dwell_detector.py` and `gesture_history.py`) describe a more formal intent-first design: stable gestures become typed intents, a safety gate approves them, and a sandbox can simulate them. They are covered by tests in `tests/test_foundation_modules.py` and `tests/test_gesture_stabilizer.py`, but the running application does not use them. They are experimental. `IntentResolver` takes a `ProfileManager` and looks gestures up in the active profile through `action_for_gesture` in `control/actions.py`, which the live dispatcher also uses, so both map a gesture to the same action. An action with no matching intent type resolves to nothing.
 
 ## Safety boundary
 

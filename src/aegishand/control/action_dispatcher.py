@@ -7,10 +7,13 @@ from typing import Any, Protocol
 from aegishand.control.actions import (
     LOCAL_ACTIONS,
     MOUSE_ACTIONS,
+    NO_ACTION,
     ONCE_PER_HOLD_ACTIONS,
     PAUSE_ACTIONS,
     SECURITY_STATE_ACTIONS,
     SYSTEM_ACTIONS,
+    action_for_gesture,
+    normalize_action,
 )
 from aegishand.control.mouse_controller import CursorPosition
 from aegishand.control.system_controller import SystemActionResult
@@ -25,33 +28,7 @@ from aegishand.vision.landmark_utils import NormalizedLandmark
 WRIST = 0
 INDEX_TIP = 8
 TWO_HAND_GESTURES = frozenset({"two_hand_lock", "two_hand_zoom_in", "two_hand_zoom_out"})
-NO_ACTION = frozenset({"none", "no_action", ""})
 
-# Other names a profile may use for an action.
-ACTION_ALIASES = {
-    "click": "left_click",
-    "primary_click": "left_click",
-    "secondary_click": "right_click",
-    "pinch": "drag",
-    "drag_start": "drag",
-    "pinch_start": "drag",
-    "start_drag": "drag",
-    "pinch_release": "end_drag",
-    "release_drag": "end_drag",
-    "release_pinch": "end_drag",
-    "stop": "pause_control",
-    "pause": "pause_control",
-    "next_slide": "presentation_next",
-    "previous_slide": "presentation_previous",
-    "blank_screen": "presentation_blank",
-    "start_presentation": "presentation_start",
-    "lock": "security_lock",
-    "lock_screen": "security_lock",
-    "workstation_lock": "security_lock",
-    "security_stop": "security_pause",
-    "safe_pause": "security_pause",
-    "safe_resume": "security_resume",
-}
 
 
 class HandLike(Protocol):
@@ -240,7 +217,7 @@ class ActionDispatcher:
         is_dangerous: bool = False,
     ) -> ActionDispatchResult:
         """Run a named action directly, with the same safety checks as a gesture."""
-        action_name = self._normalize_action(action_name)
+        action_name = normalize_action(action_name)
 
         if confidence < self.config.min_action_confidence:
             self._end_drag_if_needed()
@@ -516,28 +493,13 @@ class ActionDispatcher:
         )
 
     def _resolve_action(self, active_mode: str, gesture_label: str) -> str:
-        action = None
+        if self.profile_manager is None:
+            return normalize_action(STOP_GESTURE_DEFAULTS.get(gesture_label))
 
-        if self.profile_manager is not None:
-            action = self.profile_manager.resolve_action(mode=active_mode, gesture=gesture_label)
-
-        # Also covers a profile that maps a stop gesture to nothing: YAML null,
-        # "none", "no_action" or "".
-        if action is None or self._normalize_action(action) in NO_ACTION:
-            action = STOP_GESTURE_DEFAULTS.get(gesture_label, "no_action")
-
-        return self._normalize_action(action)
+        return action_for_gesture(self.profile_manager, active_mode, gesture_label)
 
     def _active_mode(self) -> str:
         return str(self.mode_manager.get_mode().value).strip().lower()
-
-    @staticmethod
-    def _normalize_action(action_name: str | None) -> str:
-        if action_name is None:
-            return "no_action"
-
-        normalized = str(action_name).strip().lower()
-        return ACTION_ALIASES.get(normalized, normalized)
 
     @staticmethod
     def _landmark(hand: HandLike, index: int) -> NormalizedLandmark | None:

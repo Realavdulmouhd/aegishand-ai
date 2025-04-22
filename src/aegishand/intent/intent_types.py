@@ -12,8 +12,8 @@ class IntentType(str, Enum):
     SCROLL = "scroll"
     VOLUME_UP = "volume_up"
     VOLUME_DOWN = "volume_down"
-    NEXT_SLIDE = "next_slide"
-    PREVIOUS_SLIDE = "previous_slide"
+    NEXT_SLIDE = "presentation_next"
+    PREVIOUS_SLIDE = "presentation_previous"
     PAUSE_CONTROL = "pause_control"
 
 

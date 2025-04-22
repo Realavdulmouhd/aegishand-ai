@@ -10,6 +10,7 @@ from aegishand.core.types import Handedness, RiskLevel
 from aegishand.intent.intent_resolver import IntentResolver
 from aegishand.intent.intent_types import IntentType
 from aegishand.interaction.gesture_grammar import GestureGrammar
+from aegishand.profiles.profile_manager import ProfileManager
 from aegishand.runtime.app_state import InteractionState
 from aegishand.runtime.session_context import SessionContext
 from aegishand.safety.action_policy import ActionPolicy
@@ -21,19 +22,38 @@ def stable(name: str) -> StableGesture:
     return StableGesture(name=name, confidence=0.95, hold_time_ms=300, handedness=Handedness.RIGHT)
 
 
-def test_intent_resolver_maps_mouse_gestures() -> None:
-    intent = IntentResolver().resolve(stable("pinch"), current_mode="mouse")
-
-    assert intent is not None
-    assert intent.intent is IntentType.LEFT_CLICK
+def resolver(profile: str = "default") -> IntentResolver:
+    return IntentResolver(ProfileManager.from_yaml(path="config/gestures.yaml", active_profile=profile))
 
 
-def test_intent_resolver_returns_none_for_unknown_gesture() -> None:
-    assert IntentResolver().resolve(stable("fist"), current_mode="mouse") is None
+def test_intent_resolver_follows_the_active_profile() -> None:
+    pinch = resolver().resolve(stable("pinch"), current_mode="mouse")
+    peace = resolver().resolve(stable("peace"), current_mode="mouse")
+
+    assert pinch is not None and pinch.intent is IntentType.DRAG
+    assert peace is not None and peace.intent is IntentType.LEFT_CLICK
+
+
+def test_intent_resolver_returns_none_where_the_profile_maps_nothing() -> None:
+    assert resolver().resolve(stable("peace"), current_mode="scroll") is None
+    assert resolver("accessibility").resolve(stable("peace"), current_mode="mouse") is None
+
+
+def test_intent_resolver_keeps_the_stop_gesture_in_unmapped_modes() -> None:
+    intent = resolver("accessibility").resolve(stable("fist"), current_mode="media")
+
+    assert intent is not None and intent.intent is IntentType.PAUSE_CONTROL
+
+
+def test_intent_resolver_uses_live_slide_action_names() -> None:
+    intent = resolver().resolve(stable("index_point"), current_mode="presentation")
+
+    assert intent is not None and intent.intent is IntentType.NEXT_SLIDE
+    assert intent.intent.value == "presentation_next"
 
 
 def test_safety_gate_blocks_without_permission() -> None:
-    intent = IntentResolver().resolve(stable("pinch"), current_mode="mouse")
+    intent = resolver().resolve(stable("pinch"), current_mode="mouse")
     assert intent is not None
 
     decision = SafetyGate(SessionContext(), policy=ActionPolicy.empty()).evaluate(intent)
@@ -43,21 +63,21 @@ def test_safety_gate_blocks_without_permission() -> None:
 
 
 def test_safety_gate_allows_with_permission_and_reports_policy_risk() -> None:
-    intent = IntentResolver().resolve(stable("pinch"), current_mode="mouse")
+    intent = resolver().resolve(stable("pinch"), current_mode="mouse")
     assert intent is not None
     context = SessionContext(control_enabled=True)
 
     decision = SafetyGate(context, policy=ActionPolicy.from_yaml("config/action_policies.yaml")).evaluate(intent)
 
     assert decision.allowed is True
-    assert decision.risk_level is RiskLevel.LOW
+    assert decision.risk_level is RiskLevel.MEDIUM
 
 
 def test_sandbox_only_describes_the_intent() -> None:
-    intent = IntentResolver().resolve(stable("peace"), current_mode="mouse")
+    intent = resolver().resolve(stable("peace"), current_mode="mouse")
     assert intent is not None
 
-    assert SandboxController().simulate(intent) == "[SANDBOX] Intent simulated: right_click"
+    assert SandboxController().simulate(intent) == "[SANDBOX] Intent simulated: left_click"
 
 
 def test_gesture_grammar_arms_then_controls() -> None:

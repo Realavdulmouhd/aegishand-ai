@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from aegishand.profiles.profile_manager import STOP_GESTURE_DEFAULTS, ProfileManager
+
 MOUSE_ACTIONS = frozenset(
     {
         "move_cursor",
@@ -69,3 +71,51 @@ ONCE_PER_HOLD_ACTIONS = frozenset(
         "clear_canvas",
     }
 )
+
+NO_ACTION = frozenset({"none", "no_action", ""})
+
+# Other names a profile may use for an action.
+ACTION_ALIASES = {
+    "click": "left_click",
+    "primary_click": "left_click",
+    "secondary_click": "right_click",
+    "pinch": "drag",
+    "drag_start": "drag",
+    "pinch_start": "drag",
+    "start_drag": "drag",
+    "pinch_release": "end_drag",
+    "release_drag": "end_drag",
+    "release_pinch": "end_drag",
+    "stop": "pause_control",
+    "pause": "pause_control",
+    "next_slide": "presentation_next",
+    "previous_slide": "presentation_previous",
+    "blank_screen": "presentation_blank",
+    "start_presentation": "presentation_start",
+    "lock": "security_lock",
+    "lock_screen": "security_lock",
+    "workstation_lock": "security_lock",
+    "security_stop": "security_pause",
+    "safe_pause": "security_pause",
+    "safe_resume": "security_resume",
+}
+
+
+def normalize_action(action_name: str | None) -> str:
+    if action_name is None:
+        return "no_action"
+
+    normalized = str(action_name).strip().lower()
+    return ACTION_ALIASES.get(normalized, normalized)
+
+
+def action_for_gesture(profile_manager: ProfileManager, mode: str, gesture_label: str) -> str:
+    """The action the active profile gives this gesture in this mode, or "no_action"."""
+    action = profile_manager.resolve_action(mode=mode, gesture=gesture_label)
+
+    # Also covers a profile that maps a stop gesture to nothing: YAML null,
+    # "none", "no_action" or "".
+    if action is None or normalize_action(action) in NO_ACTION:
+        action = STOP_GESTURE_DEFAULTS.get(gesture_label, "no_action")
+
+    return normalize_action(action)
