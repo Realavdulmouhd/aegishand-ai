@@ -22,9 +22,10 @@ CameraStream ─▶ MediaPipeHandTracker ─▶ recognizers ─▶ GestureGate �
 | `gestures/finger_state.py`, `rule_based_recognizer.py` | Decide which fingers are extended and name a single-hand gesture. |
 | `gestures/two_hand_recognizer.py` | Names two-hand gestures: lock, zoom in, zoom out. |
 | `gestures/gesture_gate.py` | Confirms a new gesture only after N consecutive frames. Hand loss, gestures that pause in the current mode and mapped zoom events pass at once. The same gesture returning after a dropout of at most `hold_release_frames - 1` frames continues at once. |
-| `profiles/profile_manager.py` | Maps (profile, mode, gesture) to an action from `config/gestures.yaml`. Unmapped gestures map to no action, except the stop gestures. |
+| `profiles/profile_manager.py` | Maps (profile, mode, gesture) to an action from `config/gestures.yaml`. Unmapped gestures map to no action, except the stop gestures. Also reads a profile's optional `dwell_click` settings. |
 | `control/actions.py` | The names of all actions and which of them fire once per hold. |
 | `control/action_dispatcher.py` | Runs the checks below in order and calls a controller only if all pass. |
+| `control/dwell_click.py` | Tells the dispatcher when a resting cursor should click. Knows nothing about the mouse or safety. |
 | `safety/safety_manager.py` | Holds permission, pause, emergency stop and safe mode. |
 | `safety/action_policy.py` | Reads risk levels from `config/action_policies.yaml`. |
 | `safety/cooldown.py` | Per-action minimum time between runs. |
@@ -52,6 +53,10 @@ The dispatcher works through these in order and stops at the first one that says
 Local actions (`draw_air`, `clear_canvas`) affect only the preview window. They skip the permission check and the cooldown, but the safety manager blocks them while control is paused and after an emergency stop. Pause is its own state, so a pause stops drawing in preview too. `security_pause` and `security_resume` change AegisHand's own state and skip step 6; resume still requires permission that was granted earlier.
 
 Changing mode while a gesture is held does not fire that gesture's action in the new mode; the gesture has to change first.
+
+### Dwell click
+
+A profile with a `dwell_click` block (only `accessibility` today) also clicks when the cursor rests. Each frame that moves the cursor passes its position and the cooldown clock's time to `DwellClicker`. When the cursor has stayed within `radius_pixels` of where it stopped for `seconds`, the dispatcher runs `left_click` through the same path as a gesture click, so permission, safe mode, the action policy and the click cooldown all apply. It clicks once per rest. Any frame that does not move the cursor (a pause, an emergency stop, a lost hand, another gesture, or a preview without permission) resets the wait. Because the time comes from the cooldown clock, replay uses the recorded time.
 
 ### Failure handling
 

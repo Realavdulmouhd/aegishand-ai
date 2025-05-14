@@ -6,6 +6,9 @@ from typing import Any
 
 import yaml
 
+# Profile keys that hold settings. Any other key holding a mapping is a mode.
+PROFILE_SETTINGS = frozenset({"description", "default_mode", "modes", "dwell_click"})
+
 
 class ProfileError(RuntimeError):
     """Raised when gesture profiles cannot be loaded or resolved safely."""
@@ -22,11 +25,20 @@ STOP_GESTURE_DEFAULTS: dict[str, str] = {
 
 
 @dataclass(frozen=True)
+class DwellClickSettings:
+    """A left click when the cursor rests within ``radius_pixels`` for ``seconds``."""
+
+    seconds: float
+    radius_pixels: float
+
+
+@dataclass(frozen=True)
 class GestureProfile:
     name: str
     description: str
     default_mode: str
     modes: dict[str, dict[str, str]]
+    dwell_click: DwellClickSettings | None = None
 
     def __call__(self) -> GestureProfile:
         return self
@@ -342,7 +354,7 @@ class ProfileManager:
                     )
 
         for key, value in profile_data.items():
-            if key in {"description", "default_mode", "modes"}:
+            if key in PROFILE_SETTINGS:
                 continue
 
             if isinstance(value, dict):
@@ -353,7 +365,30 @@ class ProfileManager:
             description=description,
             default_mode=default_mode,
             modes=modes,
+            dwell_click=self._read_dwell_click(profile_name, profile_data.get("dwell_click")),
         )
+
+    def _read_dwell_click(self, profile_name: str, block: Any) -> DwellClickSettings | None:
+        if block is None:
+            return None
+
+        problem = f"Profile '{profile_name}' has a bad dwell_click block"
+
+        if not isinstance(block, dict):
+            raise ProfileError(f"{problem}: it needs seconds and radius_pixels.")
+
+        values: dict[str, float] = {}
+
+        for field_name in ("seconds", "radius_pixels"):
+            value = block.get(field_name)
+
+            # YAML reads yes and no as booleans, which Python counts as numbers.
+            if isinstance(value, bool) or not isinstance(value, int | float) or value <= 0:
+                raise ProfileError(f"{problem}: {field_name} must be a number above 0.")
+
+            values[field_name] = float(value)
+
+        return DwellClickSettings(seconds=values["seconds"], radius_pixels=values["radius_pixels"])
 
     def _normalize_actions(self, actions: dict[Any, Any]) -> dict[str, str]:
         normalized_actions: dict[str, str] = {}

@@ -148,7 +148,9 @@ python main.py --cursor --profile accessibility
 python main.py --cursor --profile media
 ```
 
-The accessibility profile maps fewer gestures: in mouse mode it moves the cursor and scrolls, and it does not click or drag. That is a useful beginning, not proof of accessibility for users with tremors or limited mobility. Dwell preferences, calibration and usability studies need dedicated evaluation.
+The accessibility profile maps fewer gestures. In mouse mode it moves the cursor and scrolls, and it does not drag. It clicks by dwell instead: point and hold still, and once the cursor has stayed within 30 pixels for 1.2 seconds, AegisHand sends one left click. To click again, move the cursor away and rest again. The HUD counts down the time left. A pause, an emergency stop, a lost hand or any other gesture starts the wait again, and the click goes through the same permission, safe-mode and cooldown checks as any other click.
+
+The dwell values sit under `dwell_click` in `config/gestures.yaml`. They are starting values and have not been tuned with real users or cameras. Replay tests cover resting, moving, pausing and losing the hand. That is a useful beginning, not proof of accessibility for users with tremors or limited mobility. Calibration and usability studies need dedicated evaluation.
 
 ## Configuration
 

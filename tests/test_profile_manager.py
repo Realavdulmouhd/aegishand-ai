@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from aegishand.profiles.profile_manager import ProfileError, ProfileManager
+from aegishand.profiles.profile_manager import DwellClickSettings, ProfileError, ProfileManager
 
 
 def test_profile_manager_loads_default_profile() -> None:
@@ -116,3 +116,55 @@ def test_mode_hint_for_unmapped_mode_says_so() -> None:
 
     assert "no gestures" in hint.lower()
     assert "fist pauses" in hint.lower()
+
+
+def write_profiles(tmp_path: Path, profile_body: str) -> Path:
+    path = tmp_path / "gestures.yaml"
+    path.write_text("profiles:\n  default:\n    default_mode: mouse\n" + profile_body, encoding="utf-8")
+    return path
+
+
+def test_accessibility_profile_turns_on_dwell_click() -> None:
+    manager = ProfileManager.from_yaml(path="config/gestures.yaml", active_profile="accessibility")
+
+    settings = manager.active_profile.dwell_click
+
+    assert settings is not None
+    assert settings.seconds > 0
+    assert settings.radius_pixels > 0
+
+
+def test_other_profiles_have_no_dwell_click() -> None:
+    manager = ProfileManager.from_yaml(path="config/gestures.yaml")
+
+    for name in manager.list_profiles():
+        if name != "accessibility":
+            assert manager.get_profile(name).dwell_click is None
+
+
+def test_dwell_click_block_is_not_read_as_a_mode(tmp_path: Path) -> None:
+    path = write_profiles(
+        tmp_path,
+        "    dwell_click:\n      seconds: 1.5\n      radius_pixels: 20\n"
+        "    mouse:\n      index_point: move_cursor\n",
+    )
+
+    profile = ProfileManager.from_yaml(path=path).active_profile
+
+    assert set(profile.modes) == {"mouse"}
+    assert profile.dwell_click == DwellClickSettings(seconds=1.5, radius_pixels=20)
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        "    dwell_click: yes\n",
+        "    dwell_click:\n      seconds: 0\n      radius_pixels: 20\n",
+        "    dwell_click:\n      seconds: 1\n      radius_pixels: -5\n",
+        "    dwell_click:\n      seconds: soon\n      radius_pixels: 20\n",
+        "    dwell_click:\n      radius_pixels: 20\n",
+    ],
+)
+def test_a_bad_dwell_click_block_is_refused(tmp_path: Path, block: str) -> None:
+    with pytest.raises(ProfileError, match="dwell_click"):
+        ProfileManager.from_yaml(path=write_profiles(tmp_path, block))

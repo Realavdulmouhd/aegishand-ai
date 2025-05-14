@@ -487,3 +487,21 @@ def test_project_policy_blocks_the_workstation_lock_in_safe_mode() -> None:
 
     assert system.calls == []
     assert "safe mode" in result.message.lower()
+
+
+def test_dwell_click_counts_down_then_clicks_once() -> None:
+    dispatcher, mouse, _, _, _ = make_dispatcher()
+    dispatcher.profile_manager = ProfileManager.from_yaml(path="config/gestures.yaml", active_profile="accessibility")
+    clock = [0.0]
+    dispatcher.cooldown_manager = CooldownManager(default_seconds=0.1, clock=lambda: clock[0])
+    point = RecognizedGesture(GestureType.INDEX_POINT, confidence=0.90)
+
+    messages = []
+    for clock[0] in (0.0, 0.5, 1.2, 1.5):
+        messages.append(dispatcher.dispatch(gesture=point, hand=make_hand()).message)
+
+    assert messages[0] == "Cursor moved."
+    assert messages[1] == "Cursor resting. Dwell click in 0.7s."
+    assert messages[2] == "left_click executed."
+    assert messages[3] == "Cursor moved."
+    assert mouse.left_clicks == 1

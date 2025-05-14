@@ -15,11 +15,12 @@ from aegishand.control.actions import (
     action_for_gesture,
     normalize_action,
 )
+from aegishand.control.dwell_click import DwellClicker
 from aegishand.control.mouse_controller import CursorPosition
 from aegishand.control.system_controller import SystemActionResult
 from aegishand.gestures.gesture_types import GestureType, RecognizedGesture
 from aegishand.modes.mode_manager import ModeManager
-from aegishand.profiles.profile_manager import STOP_GESTURE_DEFAULTS, ProfileManager
+from aegishand.profiles.profile_manager import STOP_GESTURE_DEFAULTS, DwellClickSettings, ProfileManager
 from aegishand.safety.action_policy import ActionPolicy
 from aegishand.safety.cooldown import CooldownManager
 from aegishand.safety.safety_manager import SafetyManager
@@ -132,6 +133,8 @@ class ActionDispatcher:
         self._last_scroll_y: float | None = None
         self._held: tuple[str, str] | None = None
         self._frames_without_hand = 0
+        self._dwell = DwellClicker()
+        self._dwell_fed = False
 
     def dispatch(
         self,
@@ -139,6 +142,21 @@ class ActionDispatcher:
         hand: HandLike | None,
     ) -> ActionDispatchResult:
         """Handle one frame's gesture. ``None`` means no usable gesture this frame."""
+        self._dwell_fed = False
+        result = self._dispatch(gesture, hand)
+
+        # Only frames that really moved the cursor count as resting, so a
+        # pause, a lost hand or any other gesture starts the dwell wait again.
+        if not self._dwell_fed:
+            self._dwell.reset()
+
+        return result
+
+    def _dispatch(
+        self,
+        gesture: RecognizedGesture | None,
+        hand: HandLike | None,
+    ) -> ActionDispatchResult:
         if gesture is None:
             self._note_missing_hand()
             return self._result("none", False, "No gesture detected.", preview_only=True)
@@ -217,6 +235,7 @@ class ActionDispatcher:
         is_dangerous: bool = False,
     ) -> ActionDispatchResult:
         """Run a named action directly, with the same safety checks as a gesture."""
+        self._dwell.reset()
         action_name = normalize_action(action_name)
 
         if confidence < self.config.min_action_confidence:
@@ -369,14 +388,36 @@ class ActionDispatcher:
 
         cursor_position = mouse.move_to(index_tip.x, index_tip.y)
         executed = mouse.desktop_control_enabled
+        message = "Cursor moved." if executed else "Cursor target previewed."
+        dwell = self._dwell_settings()
+
+        if executed and dwell is not None:
+            self._dwell_fed = True
+            now = self.cooldown_manager.clock()
+
+            if self._dwell.update(cursor_position, now, dwell):
+                return self._click(mouse, index_tip, "left_click")
+
+            remaining = self._dwell.remaining_seconds(now, dwell)
+
+            # Shown only once the cursor has stayed put for a frame, so a moving
+            # cursor does not flash a countdown.
+            if remaining is not None and remaining < dwell.seconds:
+                message = f"Cursor resting. Dwell click in {remaining:.1f}s."
 
         return self._result(
             "move_cursor",
             executed,
-            "Cursor moved." if executed else "Cursor target previewed.",
+            message,
             cursor_position=cursor_position,
             preview_only=not executed,
         )
+
+    def _dwell_settings(self) -> DwellClickSettings | None:
+        if self.profile_manager is None:
+            return None
+
+        return self.profile_manager.active_profile.dwell_click
 
     def _click(self, mouse: MouseControlPort, index_tip: NormalizedLandmark, action_name: str) -> ActionDispatchResult:
         cursor_position = mouse.preview_target(index_tip.x, index_tip.y)

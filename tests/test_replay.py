@@ -36,12 +36,14 @@ FRAME_SECONDS = 1 / 30
 PEACE = make_posed_hand(thumb=False, index=True, middle=True, ring=False, pinky=False)
 POINT = make_posed_hand(thumb=False, index=True, middle=False, ring=False, pinky=False)
 FIST = make_posed_hand(thumb=False, index=False, middle=False, ring=False, pinky=False)
+PALM = make_posed_hand(thumb=True, index=True, middle=True, ring=True, pinky=True)
 
 
 def build_recording(
     poses: Sequence[FakeHand | None | str],
     mode: str = "mouse",
     keys: dict[int, str] | None = None,
+    profile: str = "default",
 ) -> Recording:
     """One step per pose at 30 frames a second. ``None`` is no hand, "missing" is no camera frame."""
     steps = []
@@ -56,7 +58,7 @@ def build_recording(
         key = ord(keys[number]) if keys and number in keys else NO_KEY
         steps.append(RecordedStep(time=number * FRAME_SECONDS, result=result, key=key))
 
-    return Recording(profile="default", mode=mode, steps=tuple(steps))
+    return Recording(profile=profile, mode=mode, steps=tuple(steps))
 
 
 def replay(recording: Recording, **options: Any) -> ReplayReport:
@@ -283,3 +285,83 @@ def test_triggers_per_minute_is_unknown_for_an_instant_recording() -> None:
 
     assert report.triggers_per_minute() is None
 
+
+
+def moved(hand: FakeHand, dx: float) -> FakeHand:
+    return replace(hand, landmarks=tuple(replace(point, x=point.x + dx) for point in hand.landmarks))
+
+
+def accessibility(poses: Sequence[FakeHand | None | str], keys: dict[int, str] | None = None) -> ReplayReport:
+    return replay(build_recording(poses, keys=keys, profile="accessibility"))
+
+
+SECONDS = 30  # frames
+
+
+def test_dwell_a_still_pointing_hand_clicks_once() -> None:
+    report = accessibility([POINT] * (3 * SECONDS))
+
+    assert report.count("left_click") == 1
+
+
+def test_dwell_a_moving_pointing_hand_never_clicks() -> None:
+    drifting = [moved(POINT, 0.01 * frame) for frame in range(3 * SECONDS)]
+
+    report = accessibility(drifting)
+
+    assert report.count("left_click") == 0
+    assert report.count("move_cursor") > 0
+
+
+def test_dwell_rest_move_rest_clicks_twice() -> None:
+    first_rest = [POINT] * (2 * SECONDS)
+    move = [moved(POINT, 0.01 * frame) for frame in range(1, 11)]
+    second_rest = [moved(POINT, 0.1)] * (2 * SECONDS)
+
+    report = accessibility(first_rest + move + second_rest)
+
+    assert report.count("left_click") == 2
+
+
+def test_dwell_does_not_click_while_paused() -> None:
+    report = accessibility([POINT] * (3 * SECONDS), keys={0: "p"})
+
+    assert report.count("left_click") == 0
+
+
+def test_dwell_does_not_click_after_an_emergency_stop() -> None:
+    report = accessibility([POINT] * (3 * SECONDS), keys={0: "e"})
+
+    assert report.count("left_click") == 0
+
+
+def test_dwell_wait_starts_again_after_the_hand_is_lost() -> None:
+    short_rest: list[FakeHand | None] = [POINT] * (SECONDS * 2 // 3)
+
+    report = accessibility(short_rest + [None] * 5 + short_rest)
+
+    assert report.count("left_click") == 0
+
+
+def test_dwell_wait_starts_again_after_another_gesture() -> None:
+    short_rest = [POINT] * (SECONDS * 2 // 3)
+
+    # Open palm scrolls in this profile. Fist would pause, which proves nothing here.
+    report = accessibility(short_rest + [PALM] * 3 + short_rest)
+
+    assert report.count("left_click") == 0
+
+
+def test_default_profile_has_no_dwell_click() -> None:
+    report = replay(build_recording([POINT] * (3 * SECONDS)))
+
+    assert report.count("left_click") == 0
+
+
+def test_dwell_click_is_blocked_when_the_policy_marks_left_click_high_risk() -> None:
+    recording = build_recording([POINT] * (3 * SECONDS), profile="accessibility")
+
+    report = replay(recording, action_policy=ActionPolicy({"left_click": "high"}), safe_mode=True)
+
+    assert report.count("left_click") == 0
+    assert report.count("move_cursor") > 0

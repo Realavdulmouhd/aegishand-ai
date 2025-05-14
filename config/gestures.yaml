@@ -79,6 +79,12 @@ profiles:
     description: "Reduced-complexity profile for safer hand-based navigation."
     default_mode: "mouse"
 
+    # Rest the pointing hand to left click. Starting values, not yet tuned
+    # with real users or cameras.
+    dwell_click:
+      seconds: 1.2
+      radius_pixels: 30
+
     modes:
       mouse:
         index_point: "move_cursor"
