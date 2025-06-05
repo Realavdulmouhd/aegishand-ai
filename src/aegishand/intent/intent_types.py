@@ -15,6 +15,9 @@ class IntentType(str, Enum):
     NEXT_SLIDE = "presentation_next"
     PREVIOUS_SLIDE = "presentation_previous"
     PAUSE_CONTROL = "pause_control"
+    EMERGENCY_PAUSE = "emergency_pause"
+    SECURITY_PAUSE = "security_pause"
+    SECURITY_RESUME = "security_resume"
 
 
 @dataclass(frozen=True)

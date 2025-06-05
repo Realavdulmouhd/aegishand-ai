@@ -85,3 +85,10 @@ def test_gesture_grammar_arms_then_controls() -> None:
 
     assert grammar.transition("open_palm") is InteractionState.ARMED
     assert grammar.transition("index_point") is InteractionState.CONTROLLING
+
+
+def test_two_hand_lock_resolves_to_the_emergency_pause() -> None:
+    intent = resolver().resolve(stable("two_hand_lock"), current_mode="mouse")
+
+    assert intent is not None
+    assert intent.intent is IntentType.EMERGENCY_PAUSE
