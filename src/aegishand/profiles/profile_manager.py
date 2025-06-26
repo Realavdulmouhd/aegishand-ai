@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import isfinite
 from pathlib import Path
 from typing import Any
 
@@ -383,8 +384,8 @@ class ProfileManager:
             value = block.get(field_name)
 
             # YAML reads yes and no as booleans, which Python counts as numbers.
-            if isinstance(value, bool) or not isinstance(value, int | float) or value <= 0:
-                raise ProfileError(f"{problem}: {field_name} must be a number above 0.")
+            if isinstance(value, bool) or not isinstance(value, int | float) or not isfinite(value) or value <= 0:
+                raise ProfileError(f"{problem}: {field_name} must be a finite number above 0.")
 
             values[field_name] = float(value)
 
