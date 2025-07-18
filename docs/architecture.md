@@ -50,13 +50,13 @@ The dispatcher works through these in order and stops at the first one that says
 7. **Cooldown.** Each action has a minimum interval. Volume and brightness repeat under it while the gesture is held. A discrete action blocked by its cooldown has used up its hold.
 8. **Controller.** Without desktop permission the controllers return a preview result and never import PyAutoGUI.
 
-Local actions (`draw_air`, `clear_canvas`) affect only the preview window. They skip the permission check and the cooldown, but the safety manager blocks them while control is paused and after an emergency stop. Pause is its own state, so a pause stops drawing in preview too. `security_pause` and `security_resume` change AegisHand's own state and skip step 6; resume still requires permission that was granted earlier.
+Local actions (`draw_air`, `clear_canvas`) affect only the preview window. They skip the permission check and the cooldown, but the safety manager blocks them while control is paused and after an emergency stop. The `C` key is blocked at the same times. Pause is its own state, so a pause stops drawing in preview too. `security_pause` and `security_resume` change AegisHand's own state and skip step 6. Resume always ends a pause, but turns desktop control back on only with permission that was granted earlier.
 
 Changing mode while a gesture is held does not fire that gesture's action in the new mode; the gesture has to change first.
 
 ### Dwell click
 
-A profile with a `dwell_click` block (only `accessibility` today) also clicks when the cursor rests. Each frame that moves the cursor passes its position and the cooldown clock's time to `DwellClicker`. When the cursor has stayed within `radius_pixels` of where it stopped for `seconds`, the dispatcher runs `left_click` through the same path as a gesture click, so permission, safe mode, the action policy and the click cooldown all apply. It clicks once per rest. Any frame that does not move the cursor (a pause, an emergency stop, a lost hand, another gesture, or a preview without permission) resets the wait. Because the time comes from the cooldown clock, replay uses the recorded time.
+A profile with a `dwell_click` block (only `accessibility` today) also clicks when the cursor rests. Each frame that moves the cursor passes its position and the cooldown clock's time to `DwellClicker`. When the cursor has stayed within `radius_pixels` of where it stopped for `seconds`, the dispatcher runs `left_click` through the same path as a gesture click, so permission, safe mode, the action policy and the click cooldown all apply. It clicks once per rest. Any frame that does not move the cursor (a pause, an emergency stop, a lost hand, another gesture, or a preview without permission) resets the wait. So does a frame where the recognizer already sees another gesture that the gate has not confirmed yet: `GestureSession` passes `settled=False` for it, and the cursor still follows the hand. A click held back only by its cooldown is tried again on the next frame; any other block uses up the rest. Because the time comes from the cooldown clock, replay uses the recorded time.
 
 ### Failure handling
 

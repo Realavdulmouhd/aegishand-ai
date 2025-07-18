@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from pathlib import Path
 
 from aegishand.control.action_dispatcher import ActionDispatcher, ActionDispatcherConfig
 from aegishand.control.mouse_controller import CursorPosition
@@ -133,10 +134,10 @@ class FakeSystem:
         return SystemActionResult(True, "Zoom out executed.")
 
 
-def make_hand(wrist_y: float = 0.50) -> FakeHand:
+def make_hand(wrist_y: float = 0.50, index_x: float = 0.40) -> FakeHand:
     landmarks = [NormalizedLandmark(index=i, x=0.5, y=0.5, z=0.0) for i in range(21)]
     landmarks[0] = NormalizedLandmark(index=0, x=0.5, y=wrist_y, z=0.0)
-    landmarks[8] = NormalizedLandmark(index=8, x=0.40, y=0.30, z=0.0)
+    landmarks[8] = NormalizedLandmark(index=8, x=index_x, y=0.30, z=0.0)
 
     return FakeHand(handedness="Right", confidence=0.95, landmarks=tuple(landmarks))
 
@@ -505,3 +506,51 @@ def test_dwell_click_counts_down_then_clicks_once() -> None:
     assert messages[2] == "left_click executed."
     assert messages[3] == "Cursor moved."
     assert mouse.left_clicks == 1
+
+
+def test_dwell_click_waits_out_the_click_cooldown_instead_of_giving_up() -> None:
+    dispatcher, mouse, _, _, _ = make_dispatcher()
+    dispatcher.profile_manager = ProfileManager.from_yaml(path="config/gestures.yaml", active_profile="accessibility")
+    dispatcher.config = replace(dispatcher.config, click_cooldown_seconds=2.0)
+    clock = [0.0]
+    dispatcher.cooldown_manager = CooldownManager(default_seconds=0.1, clock=lambda: clock[0])
+    point = RecognizedGesture(GestureType.INDEX_POINT, confidence=0.90)
+
+    # Rest at the first spot, then move and rest again before the 2 s cooldown is over.
+    for frame in range(41):
+        clock[0] = frame / 10
+        hand = make_hand() if frame <= 13 else make_hand(index_x=0.60)
+        dispatcher.dispatch(gesture=point, hand=hand)
+
+    assert mouse.left_clicks == 2
+
+
+def test_dwell_countdown_never_reads_zero() -> None:
+    dispatcher, _, _, _, _ = make_dispatcher()
+    dispatcher.profile_manager = ProfileManager.from_yaml(path="config/gestures.yaml", active_profile="accessibility")
+    clock = [0.0]
+    dispatcher.cooldown_manager = CooldownManager(default_seconds=0.1, clock=lambda: clock[0])
+    point = RecognizedGesture(GestureType.INDEX_POINT, confidence=0.90)
+
+    dispatcher.dispatch(gesture=point, hand=make_hand())
+    clock[0] = 1.19
+    message = dispatcher.dispatch(gesture=point, hand=make_hand()).message
+
+    assert message == "Cursor resting. Dwell click in 0.1s."
+
+
+def test_security_resume_gesture_without_permission_reports_that_the_pause_ended(tmp_path: Path) -> None:
+    # No shipped profile maps security_resume, so this uses a profile of its own.
+    profiles = tmp_path / "gestures.yaml"
+    profiles.write_text("profiles:\n  default:\n    mouse:\n      peace: security_resume\n", encoding="utf-8")
+    dispatcher, _, _, _, _ = make_dispatcher()
+    dispatcher.profile_manager = ProfileManager.from_yaml(path=profiles)
+    safety = SafetyManager(safe_mode=True, require_permission=True)
+    safety.pause_control()
+    dispatcher.safety_manager = safety
+
+    result = dispatcher.dispatch(gesture=RecognizedGesture(GestureType.PEACE, confidence=0.90), hand=make_hand())
+
+    assert not safety.paused
+    assert not result.executed
+    assert result.message == "Pause ended. Desktop control stays off without permission."

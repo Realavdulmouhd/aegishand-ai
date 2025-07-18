@@ -555,3 +555,52 @@ def test_drawing_works_in_preview_and_pauses_there_too() -> None:
 
     assert drawn == [True, True, False, False, True]
 
+
+
+class ClearCountingCanvas(AirCanvas):
+    def __init__(self) -> None:
+        super().__init__()
+        self.clears = 0
+
+    def clear(self) -> DrawingStatus:
+        self.clears += 1
+        return super().clear()
+
+
+@pytest.mark.parametrize("stop_key", ["e", "p"])
+def test_clear_key_does_nothing_while_paused_or_after_an_emergency_stop(stop_key: str) -> None:
+    canvas = ClearCountingCanvas()
+    session, _, _ = make_session([GestureType.INDEX_POINT], air_canvas=canvas, mode="drawing", mouse=FakeMouse())
+
+    session.handle_key(ord(stop_key))
+    session.handle_key(ord("c"))
+
+    assert canvas.clears == 0
+
+
+def test_pause_key_after_an_emergency_stop_changes_nothing() -> None:
+    logger = RecordingEventLogger()
+    session, safety, _ = make_session([GestureType.INDEX_POINT], event_logger=logger)
+
+    session.handle_key(ord("e"))
+    session.handle_key(ord("p"))
+    session.handle_key(ord("p"))
+
+    assert logger.of_type("control_paused") == []
+    assert logger.of_type("control_resumed") == []
+    assert safety.last_block_reason == "Emergency stop was triggered."
+
+
+def test_pause_key_without_permission_says_the_pause_ended_not_that_control_resumed() -> None:
+    logger = RecordingEventLogger()
+    session, safety, _ = make_session([GestureType.INDEX_POINT], event_logger=logger, grant_permission=False)
+
+    session.handle_key(ord("p"))
+    session.handle_key(ord("p"))
+
+    assert not safety.paused
+    assert not safety.control_enabled
+    assert logger.of_type("control_resumed") == []
+    assert [message for _, message, _ in logger.of_type("pause_ended")] == [
+        "Pause ended. Desktop control stays off without permission."
+    ]

@@ -105,10 +105,10 @@ The application asks you to type `ENABLE AEGISHAND CONTROL` before allowing real
 | Key | Effect |
 | --- | --- |
 | `E` | Emergency stop. Blocks all desktop actions until you restart. |
-| `P` | Pause or resume. Resuming turns desktop control back on only if permission was granted. A pause also stops air drawing. |
+| `P` | Pause or resume. Resuming turns desktop control back on only if permission was granted, or if `runtime.require_control_permission` is off in `config/settings.yaml`. A pause also stops air drawing. After an emergency stop, `P` does nothing. |
 | `M` | Next mode |
 | `1`–`7` | Mouse, scroll, media, volume, presentation, drawing, developer demo |
-| `C` | Clear the drawing canvas |
+| `C` | Clear the drawing canvas, except while paused or after an emergency stop |
 | `Q` or `Esc` | Close |
 
 Keys keep working while the camera is not delivering frames. If no frame arrives for 3 seconds (`safety.camera_timeout_seconds`), the runtime stops with an error. Keyboard shortcuts depend on window focus and are not a substitute for independent system-wide emergency controls. The PyAutoGUI fail-safe corner must remain enabled.
@@ -148,7 +148,7 @@ python main.py --cursor --profile accessibility
 python main.py --cursor --profile media
 ```
 
-The accessibility profile maps fewer gestures. In mouse mode it moves the cursor and scrolls, and it does not drag. It clicks by dwell instead: point and hold still, and once the cursor has stayed within 30 pixels for 1.2 seconds, AegisHand sends one left click. To click again, move the cursor away and rest again. The HUD counts down the time left. A pause, an emergency stop, a lost hand or any other gesture starts the wait again, and the click goes through the same permission, safe-mode and cooldown checks as any other click.
+The accessibility profile maps fewer gestures. In mouse mode it moves the cursor and scrolls, and it does not drag. It clicks by dwell instead: point and hold still, and once the cursor has stayed within 30 pixels for 1.2 seconds, AegisHand sends one left click. To click again, move the cursor away and rest again. The HUD counts down the time left. A pause, an emergency stop, a lost hand or any other gesture starts the wait again, even while that gesture is still being confirmed, and the click goes through the same permission, safe-mode and cooldown checks as any other click.
 
 The dwell values sit under `dwell_click` in `config/gestures.yaml`. They are starting values and have not been tuned with real users or cameras. Replay tests cover resting, moving, pausing and losing the hand. That is a useful beginning, not proof of accessibility for users with tremors or limited mobility. Calibration and usability studies need dedicated evaluation.
 

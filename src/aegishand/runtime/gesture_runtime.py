@@ -132,8 +132,13 @@ class GestureSession:
     def process_frame(self, camera_frame: CameraFrame, result: HandTrackingResult) -> Any:
         """Handle one tracked frame and return the annotated preview image."""
         primary_hand = result.hands[0] if result.has_hands else None
-        gesture = self.gate.update(self._recognize(result.hands, primary_hand))
-        dispatch_result = self.dispatcher.dispatch(gesture=gesture, hand=primary_hand)
+        seen = self._recognize(result.hands, primary_hand)
+        gesture = self.gate.update(seen)
+        dispatch_result = self.dispatcher.dispatch(
+            gesture=gesture,
+            hand=primary_hand,
+            settled=seen.gesture is gesture.gesture,
+        )
 
         self._log_dispatch_change(gesture, dispatch_result)
 
@@ -181,7 +186,7 @@ class GestureSession:
 
             if selected_mode is not None:
                 self._after_mode_change(selected_mode, "Mode changed by shortcut.")
-        elif key == CLEAR_CANVAS_KEY and self.air_canvas is not None:
+        elif key == CLEAR_CANVAS_KEY and self.air_canvas is not None and self.safety_manager.local_actions_allowed:
             self.air_canvas.clear()
             self._log_event("drawing", "Canvas cleared from keyboard.")
 
@@ -215,6 +220,10 @@ class GestureSession:
         return self.recognizer.recognize(primary_hand)
 
     def _toggle_pause(self) -> None:
+        # After an emergency stop only a restart helps; P must not pretend otherwise.
+        if self.safety_manager.emergency_stopped:
+            return
+
         if not self.safety_manager.paused:
             self.safety_manager.pause_control()
             self.release_held_input()
@@ -224,9 +233,13 @@ class GestureSession:
 
         self.safety_manager.resume_control()
 
-        if not self.safety_manager.paused:
+        if self.safety_manager.control_enabled:
             self._log_event("control_resumed", "Control resumed from keyboard.")
             self._info("Control resumed from keyboard")
+        else:
+            message = "Pause ended. Desktop control stays off without permission."
+            self._log_event("pause_ended", message)
+            self._info(message)
 
     def _after_mode_change(self, new_mode: Any, message: str) -> None:
         self.release_held_input()

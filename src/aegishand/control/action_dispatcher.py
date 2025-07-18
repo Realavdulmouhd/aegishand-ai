@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from math import ceil
 from typing import Any, Protocol
 
 from aegishand.control.actions import (
@@ -135,14 +136,23 @@ class ActionDispatcher:
         self._frames_without_hand = 0
         self._dwell = DwellClicker()
         self._dwell_fed = False
+        self._settled = True
 
     def dispatch(
         self,
         gesture: RecognizedGesture | None,
         hand: HandLike | None,
+        settled: bool = True,
     ) -> ActionDispatchResult:
-        """Handle one frame's gesture. ``None`` means no usable gesture this frame."""
+        """
+        Handle one frame's gesture. ``None`` means no usable gesture this frame.
+
+        ``settled`` is False while the hand already shows something else and
+        the gate is still holding on to the old gesture; the cursor keeps
+        following, but the frame does not count towards a dwell click.
+        """
         self._dwell_fed = False
+        self._settled = settled
         result = self._dispatch(gesture, hand)
 
         # Only frames that really moved the cursor count as resting, so a
@@ -334,16 +344,14 @@ class ActionDispatcher:
         self.safety_manager.resume_control()
         resumed = self.safety_manager.control_enabled
 
-        return self._result(
-            action_name,
-            resumed,
-            (
-                "Security resume executed. Control is enabled again."
-                if resumed
-                else "Security resume was blocked by emergency stop or missing permission."
-            ),
-            preview_only=not resumed,
-        )
+        if resumed:
+            message = "Security resume executed. Control is enabled again."
+        elif self.safety_manager.emergency_stopped:
+            message = "Security resume was blocked by the emergency stop."
+        else:
+            message = "Pause ended. Desktop control stays off without permission."
+
+        return self._result(action_name, resumed, message, preview_only=not resumed)
 
     def _execute_system_action(self, action_name: str) -> ActionDispatchResult:
         if self.system is None:
@@ -391,19 +399,26 @@ class ActionDispatcher:
         message = "Cursor moved." if executed else "Cursor target previewed."
         dwell = self._dwell_settings()
 
-        if executed and dwell is not None:
+        if executed and dwell is not None and self._settled:
             self._dwell_fed = True
             now = self.cooldown_manager.clock()
 
             if self._dwell.update(cursor_position, now, dwell):
-                return self._click(mouse, index_tip, "left_click")
+                result = self._click(mouse, index_tip, "left_click")
+
+                if result.cooling_down:
+                    self._dwell.retry()
+
+                return result
 
             remaining = self._dwell.remaining_seconds(now, dwell)
 
             # Shown only once the cursor has stayed put for a frame, so a moving
             # cursor does not flash a countdown.
             if remaining is not None and remaining < dwell.seconds:
-                message = f"Cursor resting. Dwell click in {remaining:.1f}s."
+                # Rounded up, so the countdown never shows 0.0 before the click.
+                tenths = ceil(round(remaining * 10, 6))
+                message = f"Cursor resting. Dwell click in {tenths / 10:.1f}s."
 
         return self._result(
             "move_cursor",

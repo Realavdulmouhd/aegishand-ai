@@ -323,16 +323,32 @@ def test_dwell_rest_move_rest_clicks_twice() -> None:
     assert report.count("left_click") == 2
 
 
-def test_dwell_does_not_click_while_paused() -> None:
-    report = accessibility([POINT] * (3 * SECONDS), keys={0: "p"})
+REST = [POINT] * SECONDS  # one second, just short of the 1.2 s dwell
+
+
+def test_dwell_rest_long_enough_clicks_when_nothing_interrupts() -> None:
+    # The check the two tests below lean on: this many frames does click.
+    assert accessibility(REST + [POINT] * 13).count("left_click") == 1
+
+
+def test_dwell_wait_starts_again_after_a_pause() -> None:
+    report = accessibility(REST + [POINT] * 13, keys={SECONDS: "p", SECONDS + 2: "p"})
 
     assert report.count("left_click") == 0
 
 
 def test_dwell_does_not_click_after_an_emergency_stop() -> None:
-    report = accessibility([POINT] * (3 * SECONDS), keys={0: "e"})
+    report = accessibility(REST + [POINT] * (2 * SECONDS), keys={SECONDS: "e"})
 
     assert report.count("left_click") == 0
+
+
+def test_dwell_does_not_click_while_the_next_gesture_is_being_confirmed() -> None:
+    almost = [POINT] * 37  # rests 1.13 s, then the hand changes
+    odd = make_posed_hand(thumb=False, index=True, middle=False, ring=False, pinky=True)
+
+    assert accessibility(almost + [PEACE] * 2 + [None] * 5).count("left_click") == 0
+    assert accessibility(almost + [odd] * 2 + [None] * 5).count("left_click") == 0
 
 
 def test_dwell_wait_starts_again_after_the_hand_is_lost() -> None:

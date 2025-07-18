@@ -35,6 +35,10 @@ class DwellClicker:
         self._clicked = True
         return True
 
+    def retry(self) -> None:
+        """Try the click again on the next frame, for a click that was only held back by its cooldown."""
+        self._clicked = False
+
     def remaining_seconds(self, now: float, settings: DwellClickSettings) -> float | None:
         """Time left before the next click, or None when no click is on the way."""
         if self._anchor is None or self._clicked:
