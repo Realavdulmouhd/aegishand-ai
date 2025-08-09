@@ -9,6 +9,7 @@ from aegishand.control.system_controller import SystemActionResult
 from aegishand.gestures.gesture_types import GestureType, RecognizedGesture
 from aegishand.modes.mode_manager import ModeManager
 from aegishand.profiles.profile_manager import ProfileManager
+from aegishand.safety.action_policy import ActionPolicy
 from aegishand.safety.cooldown import CooldownManager
 from aegishand.safety.safety_manager import SafetyManager
 from aegishand.vision.landmark_utils import NormalizedLandmark
@@ -554,3 +555,51 @@ def test_security_resume_gesture_without_permission_reports_that_the_pause_ended
     assert not safety.paused
     assert not result.executed
     assert result.message == "Pause ended. Desktop control stays off without permission."
+
+
+def dwell_dispatcher() -> tuple[ActionDispatcher, FakeMouse, list[float]]:
+    dispatcher, mouse, _, _, _ = make_dispatcher()
+    dispatcher.profile_manager = ProfileManager.from_yaml(path="config/gestures.yaml", active_profile="accessibility")
+    clock = [0.0]
+    dispatcher.cooldown_manager = CooldownManager(default_seconds=0.1, clock=lambda: clock[0])
+    return dispatcher, mouse, clock
+
+
+POINT = RecognizedGesture(GestureType.INDEX_POINT, confidence=0.90)
+
+
+def test_dwell_click_blocked_by_policy_is_tried_once_per_rest() -> None:
+    dispatcher, mouse, clock = dwell_dispatcher()
+    dispatcher.action_policy = ActionPolicy({"left_click": "high"})
+    attempts = 0
+
+    for frame in range(31):
+        clock[0] = frame / 10
+        result = dispatcher.dispatch(gesture=POINT, hand=make_hand())
+        attempts += result.action_name == "left_click"
+
+    assert attempts == 1
+    assert mouse.left_clicks == 0
+
+
+def test_dwell_wait_starts_again_after_a_preview_frame() -> None:
+    dispatcher, mouse, clock = dwell_dispatcher()
+
+    for frame in range(19):
+        clock[0] = frame / 10
+        mouse.desktop_control_enabled = frame != 10
+        dispatcher.dispatch(gesture=POINT, hand=make_hand())
+
+    assert mouse.left_clicks == 0
+
+
+def test_dwell_wait_starts_again_after_a_direct_action() -> None:
+    dispatcher, mouse, clock = dwell_dispatcher()
+
+    for frame in range(19):
+        clock[0] = frame / 10
+        if frame == 10:
+            dispatcher.dispatch_action("play_pause")
+        dispatcher.dispatch(gesture=POINT, hand=make_hand())
+
+    assert mouse.left_clicks == 0

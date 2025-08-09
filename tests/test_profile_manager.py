@@ -164,6 +164,7 @@ def test_dwell_click_block_is_not_read_as_a_mode(tmp_path: Path) -> None:
         "    dwell_click:\n      seconds: soon\n      radius_pixels: 20\n",
         "    dwell_click:\n      radius_pixels: 20\n",
         "    dwell_click:\n      seconds: .nan\n      radius_pixels: 20\n",
+        "    dwell_click:\n      seconds: yes\n      radius_pixels: 20\n",
         "    dwell_click:\n      seconds: 1\n      radius_pixels: .inf\n",
     ],
 )

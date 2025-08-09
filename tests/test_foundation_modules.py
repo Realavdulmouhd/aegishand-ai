@@ -5,6 +5,8 @@ runtime yet. These tests pin their current behaviour.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from aegishand.core.events import StableGesture
 from aegishand.core.types import Handedness, RiskLevel
 from aegishand.intent.intent_resolver import IntentResolver
@@ -92,3 +94,15 @@ def test_two_hand_lock_resolves_to_the_emergency_pause() -> None:
 
     assert intent is not None
     assert intent.intent is IntentType.EMERGENCY_PAUSE
+
+
+def test_resolver_uses_the_same_aliases_and_stop_defaults_as_the_dispatcher(tmp_path: Path) -> None:
+    profiles = tmp_path / "gestures.yaml"
+    profiles.write_text("profiles:\n  default:\n    mouse:\n      peace: click\n      fist: none\n", encoding="utf-8")
+    resolver_for_file = IntentResolver(ProfileManager.from_yaml(path=profiles))
+
+    click = resolver_for_file.resolve(stable("peace"), current_mode="mouse")
+    stop = resolver_for_file.resolve(stable("fist"), current_mode="mouse")
+
+    assert click is not None and click.intent is IntentType.LEFT_CLICK
+    assert stop is not None and stop.intent is IntentType.PAUSE_CONTROL

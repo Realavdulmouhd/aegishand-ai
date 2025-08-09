@@ -604,3 +604,40 @@ def test_pause_key_without_permission_says_the_pause_ended_not_that_control_resu
     assert [message for _, message, _ in logger.of_type("pause_ended")] == [
         "Pause ended. Desktop control stays off without permission."
     ]
+
+
+@pytest.mark.parametrize("stop_key", ["e", "p"])
+def test_clear_gesture_does_nothing_while_paused_or_after_an_emergency_stop(stop_key: str) -> None:
+    canvas = ClearCountingCanvas()
+    session, _, _ = make_session([GestureType.OPEN_PALM], air_canvas=canvas, mode="drawing", mouse=FakeMouse())
+    session.handle_key(ord(stop_key))
+
+    run_session_loop(
+        session,
+        FakeCamera([make_frame()] * 3),
+        FakeTracker(),
+        FakeDisplay([NO_KEY, NO_KEY, NO_KEY, ord("q")]),
+        clock=FakeClock(step=0.0),
+    )
+
+    assert canvas.clears == 0
+
+
+class PenCountingCanvas(AirCanvas):
+    def __init__(self) -> None:
+        super().__init__()
+        self.lifts = 0
+
+    def lift_pen(self) -> None:
+        self.lifts += 1
+        super().lift_pen()
+
+
+@pytest.mark.parametrize("key", ["e", "p", "m"])
+def test_pause_emergency_stop_and_mode_change_lift_the_pen(key: str) -> None:
+    canvas = PenCountingCanvas()
+    session, _, _ = make_session([GestureType.INDEX_POINT], air_canvas=canvas, mode="drawing", mouse=FakeMouse())
+
+    session.handle_key(ord(key))
+
+    assert canvas.lifts == 1

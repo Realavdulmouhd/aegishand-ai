@@ -381,3 +381,13 @@ def test_dwell_click_is_blocked_when_the_policy_marks_left_click_high_risk() -> 
 
     assert report.count("left_click") == 0
     assert report.count("move_cursor") > 0
+
+
+@pytest.mark.parametrize("blip", ["odd", None])
+def test_dwell_does_not_click_again_on_the_same_spot_after_one_bad_frame(blip: str | None) -> None:
+    odd = make_posed_hand(thumb=False, index=True, middle=False, ring=False, pinky=True)
+    bad_frame = odd if blip == "odd" else None
+
+    report = accessibility([POINT] * (2 * SECONDS) + [bad_frame] + [POINT] * (2 * SECONDS))
+
+    assert report.count("left_click") == 1

@@ -67,3 +67,11 @@ def test_remaining_seconds_counts_down_and_is_none_when_idle() -> None:
     clicker.update(HOME, 1.0, SETTINGS)
 
     assert clicker.remaining_seconds(1.2, SETTINGS) is None
+
+
+def test_after_a_click_a_reset_does_not_arm_the_same_spot_again() -> None:
+    clicker = DwellClicker()
+    feed(clicker, still(0.0, 1.0))
+    clicker.reset()
+
+    assert feed(clicker, still(1.25, 4.0)) == []

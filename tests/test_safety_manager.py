@@ -105,3 +105,13 @@ def test_emergency_stop_blocks_local_actions_even_after_resume() -> None:
     safety.resume_control()
 
     assert safety.local_actions_allowed is False
+
+
+def test_granting_permission_ends_a_pause() -> None:
+    safety = SafetyManager(safe_mode=True, require_permission=True)
+    safety.pause_control()
+
+    safety.request_control_permission()
+
+    assert not safety.paused
+    assert safety.control_enabled
