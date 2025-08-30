@@ -10,11 +10,12 @@ class DwellClicker:
     """
     Says when to click because the cursor has rested in one place.
 
-    The wait starts where the cursor first stops. After a click, the same spot
-    cannot click again until the cursor has left the circle around it. The
-    caller resets the wait whenever the cursor stops following the hand, so a
-    pause, a lost hand or another gesture never counts as resting. A reset
-    keeps the spot that last clicked, so one bad frame cannot click it twice.
+    The wait starts where the cursor first stops. After a click, the spot where
+    the cursor was when it clicked cannot click again until the cursor has left
+    the circle around it. The caller resets the wait whenever the cursor stops
+    following the hand, so a pause, a lost hand or another gesture never counts
+    as resting. A plain reset keeps the clicked spot, so one bad frame cannot
+    click it twice; the caller forgets it after a longer gap.
     """
 
     def __init__(self) -> None:
@@ -38,15 +39,22 @@ class DwellClicker:
         if now - self._since < settings.seconds:
             return False
 
-        self._clicked_at = self._anchor
+        self._clicked_at = position
         self._anchor = None
         return True
+
+    @property
+    def waiting_to_leave(self) -> bool:
+        """True after a click, until the cursor leaves the clicked spot."""
+        return self._clicked_at is not None
 
     def retry(self) -> None:
         """Try the click again on the next frame, for a click that was only held back by its cooldown."""
         if self._clicked_at is not None:
             self._anchor = self._clicked_at
             self._clicked_at = None
+            # Already due: the wait was served before the cooldown held it back.
+            self._since = float("-inf")
 
     def remaining_seconds(self, now: float, settings: DwellClickSettings) -> float | None:
         """Time left before the next click, or None when no click is on the way."""
@@ -55,9 +63,12 @@ class DwellClicker:
 
         return max(0.0, settings.seconds - (now - self._since))
 
-    def reset(self) -> None:
-        """Start the wait again. The spot that last clicked stays used up."""
+    def reset(self, forget_click: bool = False) -> None:
+        """Start the wait again. The clicked spot stays used up unless ``forget_click``."""
         self._anchor = None
+
+        if forget_click:
+            self._clicked_at = None
 
 
 def _distance(first: CursorPosition, second: CursorPosition) -> float:

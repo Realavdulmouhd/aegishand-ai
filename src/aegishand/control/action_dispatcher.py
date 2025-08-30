@@ -137,6 +137,7 @@ class ActionDispatcher:
         self._dwell = DwellClicker()
         self._dwell_fed = False
         self._settled = True
+        self._frames_without_dwell = 0
 
     def dispatch(
         self,
@@ -157,8 +158,13 @@ class ActionDispatcher:
 
         # Only frames that really moved the cursor count as resting, so a
         # pause, a lost hand or any other gesture starts the dwell wait again.
-        if not self._dwell_fed:
-            self._dwell.reset()
+        # A spot that clicked stays used up across a short gap, so one bad
+        # frame cannot click it twice, but a longer gap frees it.
+        if self._dwell_fed:
+            self._frames_without_dwell = 0
+        else:
+            self._frames_without_dwell += 1
+            self._dwell.reset(forget_click=self._frames_without_dwell >= self.config.hold_release_frames)
 
         return result
 
@@ -404,7 +410,7 @@ class ActionDispatcher:
             now = self.cooldown_manager.clock()
 
             if self._dwell.update(cursor_position, now, dwell):
-                result = self._click(mouse, index_tip, "left_click")
+                result = self._click(mouse, index_tip, "left_click", cursor_position)
 
                 if result.cooling_down:
                     self._dwell.retry()
@@ -415,7 +421,9 @@ class ActionDispatcher:
 
             # Shown only once the cursor has stayed put for a frame, so a moving
             # cursor does not flash a countdown.
-            if remaining is not None and remaining < dwell.seconds:
+            if self._dwell.waiting_to_leave:
+                message = "Cursor moved. Move away to click again."
+            elif remaining is not None and remaining < dwell.seconds:
                 # Rounded up, so the countdown never shows 0.0 before the click.
                 tenths = ceil(round(remaining * 10, 6))
                 message = f"Cursor resting. Dwell click in {tenths / 10:.1f}s."
@@ -434,8 +442,17 @@ class ActionDispatcher:
 
         return self.profile_manager.active_profile.dwell_click
 
-    def _click(self, mouse: MouseControlPort, index_tip: NormalizedLandmark, action_name: str) -> ActionDispatchResult:
-        cursor_position = mouse.preview_target(index_tip.x, index_tip.y)
+    def _click(
+        self,
+        mouse: MouseControlPort,
+        index_tip: NormalizedLandmark,
+        action_name: str,
+        cursor_position: CursorPosition | None = None,
+    ) -> ActionDispatchResult:
+        # A dwell click passes the position it just moved to; asking the
+        # controller again would step its smoothing a second time.
+        if cursor_position is None:
+            cursor_position = mouse.preview_target(index_tip.x, index_tip.y)
 
         if not self._can_execute(action_name):
             return self._blocked(action_name, cursor_position)

@@ -7,10 +7,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from aegishand.core.events import StableGesture
 from aegishand.core.types import Handedness, RiskLevel
 from aegishand.intent.intent_resolver import IntentResolver
-from aegishand.intent.intent_types import IntentType
+from aegishand.intent.intent_types import IntentType, ResolvedIntent
 from aegishand.interaction.gesture_grammar import GestureGrammar
 from aegishand.profiles.profile_manager import ProfileManager
 from aegishand.runtime.app_state import InteractionState
@@ -106,3 +108,14 @@ def test_resolver_uses_the_same_aliases_and_stop_defaults_as_the_dispatcher(tmp_
 
     assert click is not None and click.intent is IntentType.LEFT_CLICK
     assert stop is not None and stop.intent is IntentType.PAUSE_CONTROL
+
+
+@pytest.mark.parametrize(
+    "intent_type", [IntentType.PAUSE_CONTROL, IntentType.EMERGENCY_PAUSE, IntentType.SECURITY_PAUSE]
+)
+def test_safety_gate_always_allows_a_pause(intent_type: IntentType) -> None:
+    intent = ResolvedIntent(intent=intent_type, confidence=0.95, source_gesture="fist", mode="mouse")
+
+    decision = SafetyGate(SessionContext(), policy=ActionPolicy.empty()).evaluate(intent)
+
+    assert decision.allowed

@@ -505,7 +505,7 @@ def test_dwell_click_counts_down_then_clicks_once() -> None:
     assert messages[0] == "Cursor moved."
     assert messages[1] == "Cursor resting. Dwell click in 0.7s."
     assert messages[2] == "left_click executed."
-    assert messages[3] == "Cursor moved."
+    assert messages[3] == "Cursor moved. Move away to click again."
     assert mouse.left_clicks == 1
 
 
@@ -603,3 +603,67 @@ def test_dwell_wait_starts_again_after_a_direct_action() -> None:
         dispatcher.dispatch(gesture=POINT, hand=make_hand())
 
     assert mouse.left_clicks == 0
+
+
+def test_dwell_spot_is_freed_after_the_hand_has_been_gone_a_while() -> None:
+    dispatcher, mouse, clock = dwell_dispatcher()
+
+    for frame in range(15):
+        clock[0] = frame / 10
+        dispatcher.dispatch(gesture=POINT, hand=make_hand())
+    for frame in range(15, 18):
+        clock[0] = frame / 10
+        dispatcher.dispatch(gesture=None, hand=None)
+    for frame in range(18, 32):
+        clock[0] = frame / 10
+        dispatcher.dispatch(gesture=POINT, hand=make_hand())
+
+    assert mouse.left_clicks == 2
+
+
+def test_dwell_spot_stays_used_up_across_one_missing_frame() -> None:
+    dispatcher, mouse, clock = dwell_dispatcher()
+
+    for frame in range(32):
+        clock[0] = frame / 10
+        if frame == 15:
+            dispatcher.dispatch(gesture=None, hand=None)
+        else:
+            dispatcher.dispatch(gesture=POINT, hand=make_hand())
+
+    assert mouse.left_clicks == 1
+
+
+def test_hud_says_to_move_away_after_a_dwell_click() -> None:
+    dispatcher, _, clock = dwell_dispatcher()
+
+    for frame in range(14):
+        clock[0] = frame / 10
+        result = dispatcher.dispatch(gesture=POINT, hand=make_hand())
+
+    assert result.message == "Cursor moved. Move away to click again."
+
+
+class SmoothedMouse(FakeMouse):
+    """Counts smoothing steps, as the real controller advances its smoother on every target."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.targets = 0
+
+    def preview_target(self, normalized_x: float, normalized_y: float) -> CursorPosition:
+        self.targets += 1
+        return super().preview_target(normalized_x, normalized_y)
+
+
+def test_a_dwell_click_frame_moves_the_smoother_only_once() -> None:
+    dispatcher, _, clock = dwell_dispatcher()
+    mouse = SmoothedMouse()
+    dispatcher.mouse = mouse
+
+    for frame in range(13):
+        clock[0] = frame / 10
+        result = dispatcher.dispatch(gesture=POINT, hand=make_hand())
+
+    assert result.action_name == "left_click"
+    assert mouse.targets == 13

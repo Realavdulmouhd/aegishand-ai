@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from aegishand.core.events import SafetyDecision
 from aegishand.core.types import RiskLevel, SafetyState
-from aegishand.intent.intent_types import ResolvedIntent
+from aegishand.intent.intent_types import IntentType, ResolvedIntent
 from aegishand.runtime.session_context import SessionContext
 from aegishand.safety.action_policy import ActionPolicy
+
+PAUSE_INTENTS = frozenset({IntentType.PAUSE_CONTROL, IntentType.EMERGENCY_PAUSE, IntentType.SECURITY_PAUSE})
 
 
 class SafetyGate:
@@ -20,6 +22,14 @@ class SafetyGate:
         self,
         intent: ResolvedIntent,
     ) -> SafetyDecision:
+
+        # Pausing only takes control away, so it is never refused.
+        if intent.intent in PAUSE_INTENTS:
+            return SafetyDecision(
+                allowed=True,
+                reason="Pause is always allowed",
+                risk_level=RiskLevel(self.policy.risk_of(intent.intent.value)),
+            )
 
         if (
             self.context.safety_state
