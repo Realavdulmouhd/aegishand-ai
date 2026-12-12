@@ -1,0 +1,3 @@
+﻿Commit: 1e7ac90
+Date:   2024-11-22T14:35:17+01:00
+Subject: fix: give clear errors for binary files and missing fields in recordings

@@ -1,0 +1,3 @@
+﻿Commit: c9aa0c5
+Date:   2025-06-05T06:00:00+01:00
+Subject: fix: resolve the two-hand lock to an emergency pause intent

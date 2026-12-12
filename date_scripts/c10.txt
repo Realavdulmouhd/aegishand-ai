@@ -1,0 +1,3 @@
+﻿Commit: ec3e288
+Date:   2024-04-08T18:17:38+01:00
+Subject: ci: add lint, type and test workflow

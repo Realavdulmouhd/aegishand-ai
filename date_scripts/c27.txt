@@ -1,0 +1,3 @@
+﻿Commit: 40cdfbc
+Date:   2024-08-30T05:17:38+01:00
+Subject: test: share the posed-hand builder between test files

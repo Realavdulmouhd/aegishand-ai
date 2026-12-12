@@ -1,0 +1,3 @@
+﻿Commit: 5a6691a
+Date:   2024-11-14T04:03:31+01:00
+Subject: fix: record a frame's time after tracking, when cooldowns read the clock

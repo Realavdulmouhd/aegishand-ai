@@ -1,0 +1,3 @@
+﻿Commit: f6f2b71
+Date:   2025-02-23T10:24:42+01:00
+Subject: fix: count a run of repeating steps as one trigger and show triggers by action

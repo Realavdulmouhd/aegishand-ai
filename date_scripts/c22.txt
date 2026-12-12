@@ -1,0 +1,3 @@
+﻿Commit: 605f264
+Date:   2024-07-19T00:38:49+01:00
+Subject: docs: restore the README warning about untested checkouts

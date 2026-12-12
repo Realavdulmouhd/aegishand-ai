@@ -1,0 +1,3 @@
+﻿Commit: d539c4f
+Date:   2024-06-23T17:03:31+01:00
+Subject: fix: close timing gaps in the gesture hold rules

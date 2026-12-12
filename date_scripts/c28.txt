@@ -1,0 +1,3 @@
+﻿Commit: 8e84ecc
+Date:   2024-09-07T15:49:24+01:00
+Subject: feat: replay a recording through the gesture session with dry-run controllers

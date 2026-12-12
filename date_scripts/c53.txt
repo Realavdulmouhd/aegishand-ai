@@ -1,0 +1,3 @@
+﻿Commit: 8033835
+Date:   2025-04-23T00:00:00+01:00
+Subject: refactor: read intent mappings from the active profile

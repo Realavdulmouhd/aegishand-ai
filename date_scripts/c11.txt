@@ -1,0 +1,3 @@
+﻿Commit: b88b15d
+Date:   2024-04-17T04:49:24+01:00
+Subject: docs: match README and docs to the code

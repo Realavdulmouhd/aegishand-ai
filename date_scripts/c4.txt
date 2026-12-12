@@ -1,0 +1,3 @@
+﻿Commit: fc58d62
+Date:   2024-02-18T03:07:03+01:00
+Subject: fix: apply every safety setting and validate setting types

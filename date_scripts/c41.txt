@@ -1,0 +1,3 @@
+﻿Commit: 6853d3e
+Date:   2024-12-26T08:42:21+01:00
+Subject: feat: count actions started per minute in the replay summary

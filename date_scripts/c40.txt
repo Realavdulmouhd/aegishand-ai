@@ -1,0 +1,3 @@
+﻿Commit: e47ef7c
+Date:   2024-12-17T22:10:35+01:00
+Subject: test: compare replay with a live session that drags, scrolls and uses keys

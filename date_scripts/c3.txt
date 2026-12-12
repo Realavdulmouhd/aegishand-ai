@@ -1,0 +1,3 @@
+﻿Commit: fcc01ee
+Date:   2024-02-09T16:35:17+01:00
+Subject: feat: confirm gestures over several frames and fire discrete actions once

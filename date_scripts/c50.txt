@@ -1,0 +1,3 @@
+﻿Commit: 2f103e2
+Date:   2025-03-12T07:28:14+01:00
+Subject: chore: drop pyinstaller from requirements

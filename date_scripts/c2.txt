@@ -1,0 +1,3 @@
+﻿Commit: eb26601
+Date:   2024-02-01T06:03:31+01:00
+Subject: fix: keep the runtime safe when the camera stalls or the loop fails

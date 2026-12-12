@@ -1,0 +1,3 @@
+﻿Commit: 9b67c3b
+Date:   2024-01-15T09:00:00+01:00
+Subject: fix: stop unmapped gestures from triggering desktop actions

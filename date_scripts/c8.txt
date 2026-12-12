@@ -1,0 +1,3 @@
+﻿Commit: ff968c9
+Date:   2024-03-22T21:14:07+01:00
+Subject: fix: make the health check read-only

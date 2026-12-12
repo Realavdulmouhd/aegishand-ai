@@ -1,0 +1,3 @@
+﻿Commit: e716e21
+Date:   2024-07-02T03:35:17+01:00
+Subject: fix: stop hand re-entry and mode changes from re-firing held gestures

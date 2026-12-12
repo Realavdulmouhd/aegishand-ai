@@ -1,0 +1,3 @@
+﻿Commit: ca025be
+Date:   2024-10-28T07:00:00+01:00
+Subject: fix: refuse to overwrite an existing file when recording

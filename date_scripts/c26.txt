@@ -1,0 +1,3 @@
+﻿Commit: eace6ad
+Date:   2024-08-21T18:45:52+01:00
+Subject: feat: let the runtime loop record each pass

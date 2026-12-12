@@ -1,0 +1,3 @@
+﻿Commit: c0d6264
+Date:   2024-08-04T21:42:21+01:00
+Subject: test: drive the hand-exit cooldown test through the cooldown clock

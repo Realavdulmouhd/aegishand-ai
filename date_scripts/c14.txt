@@ -1,0 +1,3 @@
+﻿Commit: 07c0336
+Date:   2024-05-12T12:24:42+01:00
+Subject: fix: make pause block actions when permission is not required

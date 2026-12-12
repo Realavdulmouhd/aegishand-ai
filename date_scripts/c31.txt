@@ -1,0 +1,3 @@
+﻿Commit: 841e5e2
+Date:   2024-10-02T23:24:42+01:00
+Subject: test: check that replay reproduces the actions of a recorded session

@@ -1,0 +1,3 @@
+﻿Commit: d294e73
+Date:   2024-02-26T13:38:49+01:00
+Subject: fix: make safe mode block actions marked high risk

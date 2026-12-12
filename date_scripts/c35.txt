@@ -1,0 +1,3 @@
+﻿Commit: 7f4f5d4
+Date:   2024-11-05T17:31:45+01:00
+Subject: docs: restore the profiles heading and tighten the recording wording

@@ -1,0 +1,3 @@
+﻿Commit: 3e90e22
+Date:   2025-04-01T09:00:00+01:00
+Subject: fix: stop air drawing while paused or after an emergency stop
